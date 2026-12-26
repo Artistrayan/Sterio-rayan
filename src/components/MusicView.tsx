@@ -1,0 +1,495 @@
+import { useRef, useState } from 'react';
+import { Loader2, Music2, Sparkles, Trash2, Upload, Volume2, VolumeX } from 'lucide-react';
+import type {
+  MusicalKey,
+  MusicArrangement,
+  ScaleType,
+} from '../types/studio';
+import { MUSIC_PRESETS } from '../data/presets';
+import { NOTE_NAMES, PERSIAN_NOTE_NAMES, SCALE_DEFINITIONS } from '../audio/musicTheory';
+import { WaveformView } from './VisualizerCanvases';
+
+interface MusicViewProps {
+  arrangement: MusicArrangement;
+  lyrics: string;
+  backingBuffer: AudioBuffer | null;
+  currentStep: number;
+  playbackProgress: number;
+  onChangeArrangement: (next: MusicArrangement) => void;
+  onUploadBacking: (file: File) => Promise<void>;
+  onClearUpload: () => void;
+  onSeek: (ratio: number) => void;
+}
+
+const DRUM_ROWS: { key: 'kick' | 'snare' | 'hihat' | 'perc'; label: string }[] = [
+  { key: 'kick', label: 'کیک (بم)' },
+  { key: 'snare', label: 'اسنیر' },
+  { key: 'hihat', label: 'های‌هت' },
+  { key: 'perc', label: 'پرکاشن / تمبک' },
+];
+
+export function MusicView({
+  arrangement,
+  lyrics,
+  backingBuffer,
+  currentStep,
+  playbackProgress,
+  onChangeArrangement,
+  onUploadBacking,
+  onClearUpload,
+  onSeek,
+}: MusicViewProps) {
+  const fileRef = useRef<HTMLInputElement | null>(null);
+  const [aiGenre, setAiGenre] = useState(arrangement.genre);
+  const [aiMood, setAiMood] = useState(arrangement.mood);
+  const [energy, setEnergy] = useState(65);
+  const [persianFeel, setPersianFeel] = useState(true);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [aiNotes, setAiNotes] = useState<string | null>(arrangement.notes || null);
+  const [isUploading, setIsUploading] = useState(false);
+
+  const toggleDrumStep = (row: 'kick' | 'snare' | 'hihat' | 'perc', step: number) => {
+    const nextRow = [...arrangement.drums[row]];
+    nextRow[step] = nextRow[step] ? 0 : 1;
+    onChangeArrangement({
+      ...arrangement,
+      sourceMode: 'synth',
+      drums: { ...arrangement.drums, [row]: nextRow },
+    });
+  };
+
+  const handleAiMusic = async () => {
+    setError(null);
+    setIsLoading(true);
+    try {
+      const res = await fetch('/api/ai/music', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          genre: aiGenre,
+          mood: aiMood,
+          lyrics,
+          energy,
+          preferPersianFeel: persianFeel,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || 'خطا در پیشنهاد ریتم و موسیقی.');
+      const normalize16 = (arr: unknown, fallback: number[]) =>
+        Array.isArray(arr) && arr.length === 16 ? arr.map((v) => (v ? 1 : 0)) : fallback;
+      const validKey = NOTE_NAMES.includes(data.key) ? (data.key as MusicalKey) : arrangement.key;
+      const validScale = SCALE_DEFINITIONS[data.scale as ScaleType]
+        ? (data.scale as ScaleType)
+        : arrangement.scale;
+
+      onChangeArrangement({
+        ...arrangement,
+        id: `ai-${Date.now()}`,
+        name: data.name || 'تنظیم پیشنهادی هوش مصنوعی',
+        genre: aiGenre,
+        mood: aiMood,
+        bpm: Math.max(60, Math.min(170, Number(data.bpm) || arrangement.bpm)),
+        key: validKey,
+        scale: validScale,
+        meter: data.meter === '6/8' ? '6/8' : '4/4',
+        chordDegrees:
+          Array.isArray(data.chordDegrees) && data.chordDegrees.length === 4
+            ? data.chordDegrees.map((n: number) => Math.max(0, Math.min(6, Math.round(n))))
+            : arrangement.chordDegrees,
+        drums: {
+          kick: normalize16(data.kick, arrangement.drums.kick),
+          snare: normalize16(data.snare, arrangement.drums.snare),
+          hihat: normalize16(data.hihat, arrangement.drums.hihat),
+          perc: normalize16(data.perc, arrangement.drums.perc),
+        },
+        sourceMode: 'synth',
+        notes: data.arrangementNotes || '',
+      });
+      setAiNotes(
+        [data.arrangementNotes, data.vocalStyleHint].filter(Boolean).join(' — ')
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'مشکلی در ارتباط با سرور پیش آمد.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleFileChange = async (file: File | undefined) => {
+    if (!file) return;
+    setIsUploading(true);
+    setError(null);
+    try {
+      await onUploadBacking(file);
+    } catch {
+      setError('قالب فایل صوتی پشتیبانی نشد یا فایل خراب است. لطفاً MP3 یا WAV امتحان کنید.');
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Mode Switch + Quick Presets */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* AI Arrangement Generator */}
+        <section className="rounded-xl border border-white/[0.08] bg-[#15171C] p-5 space-y-4 lg:col-span-5">
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-[#E8A33D]" />
+            <h1 className="text-base font-semibold text-[#F2F3F5]">
+              پیشنهاد ریتم و موسیقی با هوش مصنوعی
+            </h1>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1.5 block text-xs text-[#A4AAB6]">سبک</label>
+              <select
+                value={aiGenre}
+                onChange={(e) => setAiGenre(e.target.value)}
+                className="w-full rounded-lg border border-white/[0.1] bg-[#0E0F12] px-3 py-2 text-sm text-[#F2F3F5] focus:border-[#E8A33D] focus:outline-none"
+              >
+                {['پاپ مدرن', '۶/۸ شاد', 'آراندبی', 'سنتی تلفیقی', 'هیپ‌هاپ', 'راک', 'لو-فای'].map(
+                  (g) => (
+                    <option key={g} value={g}>
+                      {g}
+                    </option>
+                  )
+                )}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1.5 block text-xs text-[#A4AAB6]">حس و حال</label>
+              <select
+                value={aiMood}
+                onChange={(e) => setAiMood(e.target.value)}
+                className="w-full rounded-lg border border-white/[0.1] bg-[#0E0F12] px-3 py-2 text-sm text-[#F2F3F5] focus:border-[#E8A33D] focus:outline-none"
+              >
+                {['احساسی', 'شاد و پرانرژی', 'آرام و عاشقانه', 'کوبنده', 'عارفانه', 'امیدوار'].map(
+                  (m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  )
+                )}
+              </select>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs text-[#A4AAB6]">
+              <span>انرژی و ضرباهنگ</span>
+              <span dir="ltr" className="font-mono tabular-nums text-[#F2F3F5]">
+                {energy}%
+              </span>
+            </div>
+            <input
+              type="range"
+              min={20}
+              max={100}
+              value={energy}
+              onChange={(e) => setEnergy(Number(e.target.value))}
+              className="studio-slider w-full"
+            />
+          </div>
+
+          <label className="flex items-center gap-2 text-xs text-[#A4AAB6] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={persianFeel}
+              onChange={(e) => setPersianFeel(e.target.checked)}
+              className="accent-[#E8A33D]"
+            />
+            <span>الهام از ریتم و حس ایرانی (۶/۸، پرکاشن یا گام شرقی)</span>
+          </label>
+
+          {error && (
+            <div className="rounded-lg border border-[#E05252]/40 bg-[#E05252]/10 p-3 text-xs text-[#F4A6A6]">
+              {error}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={handleAiMusic}
+            disabled={isLoading}
+            className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#E8A33D] px-4 py-2.5 text-sm font-semibold text-[#0E0F12] transition-colors hover:bg-[#F2B963] disabled:opacity-60 cursor-pointer"
+          >
+            {isLoading ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Music2 className="h-4 w-4" />
+            )}
+            <span>
+              {isLoading ? 'در حال طراحی ریتم و آکورد...' : 'تولید ریتم هماهنگ با شعر من'}
+            </span>
+          </button>
+
+          {aiNotes && (
+            <p className="text-xs leading-relaxed text-[#A4AAB6] border-t border-white/[0.08] pt-3">
+              {aiNotes}
+            </p>
+          )}
+        </section>
+
+        {/* Source Selector + Key / BPM / Scale + Presets */}
+        <section className="rounded-xl border border-white/[0.08] bg-[#15171C] p-5 space-y-5 lg:col-span-7">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold text-[#F2F3F5]">منبع موسیقی پس‌زمینه</h2>
+              <p className="mt-0.5 text-xs text-[#6F7685]">
+                می‌توانید از ریتم‌ساز داخلی استفاده کنید یا فایل بی‌کلام خودتان را آپلود نمایید
+              </p>
+            </div>
+            <div className="inline-flex rounded-lg border border-white/[0.08] bg-[#0E0F12] p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => onChangeArrangement({ ...arrangement, sourceMode: 'synth' })}
+                className={`rounded-md px-3 py-1.5 font-medium cursor-pointer ${
+                  arrangement.sourceMode === 'synth'
+                    ? 'bg-[#1C1F26] text-[#E8A33D]'
+                    : 'text-[#6F7685]'
+                }`}
+              >
+                ریتم‌ساز داخلی
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeArrangement({ ...arrangement, sourceMode: 'upload' })}
+                className={`rounded-md px-3 py-1.5 font-medium cursor-pointer ${
+                  arrangement.sourceMode === 'upload'
+                    ? 'bg-[#1C1F26] text-[#E8A33D]'
+                    : 'text-[#6F7685]'
+                }`}
+              >
+                فایل آپلودشده
+              </button>
+            </div>
+          </div>
+
+          {/* Key / Scale / BPM Global Row */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div>
+              <label className="mb-1 block text-xs text-[#A4AAB6]">گام موسیقی (Key)</label>
+              <select
+                value={arrangement.key}
+                onChange={(e) =>
+                  onChangeArrangement({ ...arrangement, key: e.target.value as MusicalKey })
+                }
+                className="w-full rounded-lg border border-white/[0.1] bg-[#0E0F12] px-3 py-2 text-sm text-[#F2F3F5]"
+              >
+                {NOTE_NAMES.map((k) => (
+                  <option key={k} value={k}>
+                    {PERSIAN_NOTE_NAMES[k]} ({k})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-[#A4AAB6]">مقیاس / دستگاه</label>
+              <select
+                value={arrangement.scale}
+                onChange={(e) =>
+                  onChangeArrangement({ ...arrangement, scale: e.target.value as ScaleType })
+                }
+                className="w-full rounded-lg border border-white/[0.1] bg-[#0E0F12] px-3 py-2 text-sm text-[#F2F3F5]"
+              >
+                {Object.entries(SCALE_DEFINITIONS).map(([id, def]) => (
+                  <option key={id} value={id}>
+                    {def.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <div className="mb-1 flex items-center justify-between text-xs text-[#A4AAB6]">
+                <span>سرعت (BPM)</span>
+                <span dir="ltr" className="font-mono tabular-nums text-[#F2F3F5]">
+                  {arrangement.bpm}
+                </span>
+              </div>
+              <input
+                type="range"
+                min={60}
+                max={170}
+                value={arrangement.bpm}
+                onChange={(e) =>
+                  onChangeArrangement({ ...arrangement, bpm: Number(e.target.value) })
+                }
+                className="studio-slider mt-2.5 w-full"
+              />
+            </div>
+          </div>
+
+          {arrangement.sourceMode === 'synth' ? (
+            <div className="space-y-2">
+              <div className="text-xs text-[#6F7685]">قالب‌های آماده ریتم و آکورد:</div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {MUSIC_PRESETS.map((p) => {
+                  const active = arrangement.id === p.id;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => {
+                        onChangeArrangement({ ...p, sourceMode: 'synth' });
+                        setAiNotes(p.notes || null);
+                      }}
+                      className={`rounded-lg border p-2.5 text-right transition-colors cursor-pointer ${
+                        active
+                          ? 'border-[#E8A33D] bg-[#E8A33D]/12 text-[#F2F3F5]'
+                          : 'border-white/[0.08] bg-[#1C1F26] text-[#A4AAB6] hover:text-[#F2F3F5]'
+                      }`}
+                    >
+                      <div className="text-xs font-semibold truncate">{p.name}</div>
+                      <div className="mt-0.5 text-[11px] text-[#6F7685]">
+                        {p.meter} ·{' '}
+                        <span dir="ltr" className="font-mono">
+                          {p.bpm} BPM
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3 rounded-lg border border-dashed border-white/[0.16] bg-[#0E0F12] p-4">
+              <input
+                ref={fileRef}
+                type="file"
+                accept="audio/*"
+                className="hidden"
+                onChange={(e) => handleFileChange(e.target.files?.[0])}
+              />
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="text-sm text-[#F2F3F5] truncate">
+                  {arrangement.uploadedFileName
+                    ? `فایل فعال: ${arrangement.uploadedFileName}`
+                    : 'یک فایل بی‌کلام یا کارائوکه (MP3, WAV, M4A) انتخاب کنید'}
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => fileRef.current?.click()}
+                    disabled={isUploading}
+                    className="flex items-center gap-1.5 rounded-lg bg-[#E8A33D] px-3.5 py-2 text-xs font-semibold text-[#0E0F12] hover:bg-[#F2B963] cursor-pointer"
+                  >
+                    {isUploading ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="h-3.5 w-3.5" />
+                    )}
+                    <span>آپلود فایل صوتی</span>
+                  </button>
+                  {backingBuffer && (
+                    <button
+                      type="button"
+                      onClick={onClearUpload}
+                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.1] text-[#6F7685] hover:text-[#E05252] cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+              <WaveformView
+                buffer={backingBuffer}
+                progress={playbackProgress}
+                color="#34B87E"
+                heightClass="h-20"
+                emptyLabel="پس از آپلود، موج صوتی موزیک اینجا نمایش داده می‌شود"
+                onSeek={onSeek}
+              />
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Interactive 16-Step Drum Sequencer */}
+      {arrangement.sourceMode === 'synth' && (
+        <section className="rounded-xl border border-white/[0.08] bg-[#15171C] p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold text-[#F2F3F5]">
+                صفحه ریتم‌سازی ۱۶ ضربه‌ای ({arrangement.name})
+              </h2>
+              <p className="mt-0.5 text-xs text-[#6F7685]">
+                روی خانه‌ها کلیک کنید تا ضرب دلخواهتان ساخته شود · برای شنیدن دکمه پخش را بزنید
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              {[
+                { key: 'drumsMuted' as const, label: 'درامز' },
+                { key: 'chordsMuted' as const, label: 'کورد پد' },
+                { key: 'bassMuted' as const, label: 'بیس' },
+                { key: 'arpMuted' as const, label: 'آرپژ' },
+              ].map((st) => {
+                const muted = arrangement[st.key];
+                return (
+                  <button
+                    key={st.key}
+                    type="button"
+                    onClick={() =>
+                      onChangeArrangement({ ...arrangement, [st.key]: !muted })
+                    }
+                    className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 cursor-pointer ${
+                      muted
+                        ? 'border-white/[0.08] bg-[#0E0F12] text-[#6F7685] line-through'
+                        : 'border-[#E8A33D]/40 bg-[#E8A33D]/12 text-[#F2F3F5]'
+                    }`}
+                  >
+                    {muted ? (
+                      <VolumeX className="h-3.5 w-3.5 text-[#6F7685]" />
+                    ) : (
+                      <Volume2 className="h-3.5 w-3.5 text-[#E8A33D]" />
+                    )}
+                    <span>{st.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="overflow-x-auto pb-1">
+            <div className="min-w-[680px] space-y-2" dir="ltr">
+              {DRUM_ROWS.map((row) => (
+                <div key={row.key} className="grid grid-cols-[120px_1fr] items-center gap-3">
+                  <div className="text-right text-xs font-medium text-[#A4AAB6]" dir="rtl">
+                    {row.label}
+                  </div>
+                  <div className="grid grid-cols-16 gap-1.5">
+                    {arrangement.drums[row.key].map((active, step) => {
+                      const isPlayhead = currentStep === step;
+                      const isBeatStart = step % 4 === 0;
+                      return (
+                        <button
+                          key={step}
+                          type="button"
+                          onClick={() => toggleDrumStep(row.key, step)}
+                          aria-label={`${row.label} step ${step + 1}`}
+                          className={`h-8 rounded transition-colors cursor-pointer ${
+                            active
+                              ? isPlayhead
+                                ? 'bg-[#F2B963] ring-1 ring-white'
+                                : 'bg-[#E8A33D]'
+                              : isPlayhead
+                                ? 'bg-white/20'
+                                : isBeatStart
+                                  ? 'bg-[#22262F] hover:bg-[#2C313C]'
+                                  : 'bg-[#1A1D24] hover:bg-[#252A34]'
+                          }`}
+                        />
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}

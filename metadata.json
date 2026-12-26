@@ -1,0 +1,6 @@
+{
+  "name": "رایان استریو — استودیوی هوشمند خوانندگی",
+  "description": "رایان استریو: استودیوی تحت وب خوانندگی با هوش مصنوعی، پیش‌نمایش زنده افکت‌ها هنگام ضبط، هم‌خوان زن و مرد، هارمونی هوشمند، تولید شعر و ریتم و میکس و مسترینگ.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
