@@ -1123,7 +1123,7 @@ export default function App() {
         onOpenExport={() => setActiveTab('master')}
       />
 
-      <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6">
+      <main className="app-main-scroll mx-auto max-w-[1440px] px-4 py-6 sm:px-6">
         {statusError && (
           <div className="mb-5 flex items-center justify-between gap-4 rounded-lg border border-[#E05252]/40 bg-[#E05252]/10 px-4 py-3 text-xs text-[#F4A6A6]">
             <span>{statusError}</span>
