@@ -1,5 +1,5 @@
 export interface SingingAuth {
-  getIdToken: () => Promise<string>;
+  getPersonalToken: () => string;
 }
 export interface SingingEnrollment {
   enrollmentId: string;
@@ -33,10 +33,10 @@ const API_BASE_URL =
   (import.meta.env.DEV ? "" : "https://rayan-stereo-ai.rayan-market.workers.dev");
 
 async function authorizedFetch(auth: SingingAuth, path: string, init: RequestInit = {}): Promise<Response> {
-  const token = await auth.getIdToken();
-  if (!token) throw new Error("نشست ورود معتبر نیست؛ دوباره وارد حساب شو.");
+  const token = auth.getPersonalToken();
+  if (!token) throw new Error("کلید دسترسی شخصی را وارد کن.");
   const headers = new Headers(init.headers);
-  headers.set("Authorization", `Bearer ${token}`);
+  headers.set("X-Rayan-Personal-Token", token);
   headers.set("Accept", headers.get("Accept") || "application/json");
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...init, headers, credentials: "omit", cache: "no-store",
