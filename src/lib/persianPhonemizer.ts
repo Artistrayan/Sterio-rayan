@@ -9,7 +9,7 @@ let enginePromise: Promise<EspeakEngine> | null = null;
 
 async function loadEngine() {
   const { createEspeak } = await import("@spelling-creator/spellophone/browser");
-  const engine = await createEspeak({ cdn: "jsdelivr", languages: ["fa"] });
+  const engine = await createEspeak({ cdn: "jsdelivr", languages: ["fa"], fallback: () => import("@spelling-creator/spellophone/wasm2js") });
   engine.setVoice("fa");
   return engine;
 }
