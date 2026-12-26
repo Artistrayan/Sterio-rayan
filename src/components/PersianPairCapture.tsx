@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Download, Mic, Square, ShieldCheck } from 'lucide-react';
 import { normalizePersianText } from '../lib/persianText';
 import { clearPersistedPairCapture, loadPersistedPairCapture, savePersistedPairCapture } from '../audio/persianPairStorage';
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { assessAudioQuality, AUDIO_QUALITY_ISSUE_LABELS, type AudioQualityMetrics, type AudioQualityReport } from '../lib/audioQuality';
 
 type TakeKind = 'speech' | 'singing';
@@ -12,29 +12,48 @@ const card = 'rounded-lg border border-white/10 bg-[#0E0F12] p-3 space-y-3';
 const button = 'rounded-lg px-3 py-2 text-xs font-semibold disabled:opacity-40';
 const MAX_RECORDING_MS = 120_000;
 
-async function saveOrShareAudioFile(blob: Blob, filename: string, title: string): Promise<void> {
-  const file = new File([blob], filename, { type: blob.type || 'application/octet-stream' });
+interface RayanDownloadBridge {
+  saveFile(options: { filename: string; mimeType: string; dataBase64: string }): Promise<{ uri: string; location: string }>;
+}
+const RayanDownload = registerPlugin<RayanDownloadBridge>('RayanDownload');
+
+async function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('خواندن فایل برای ذخیره‌سازی ناموفق بود.'));
+    reader.onload = () => {
+      const result = String(reader.result || '');
+      const comma = result.indexOf(',');
+      if (comma < 0) reject(new Error('ساخت داده فایل ناموفق بود.'));
+      else resolve(result.slice(comma + 1));
+    };
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function saveOrShareAudioFile(blob: Blob, filename: string, title: string): Promise<string> {
+  const mimeType = blob.type || 'application/octet-stream';
+  const file = new File([blob], filename, { type: mimeType });
   if (Capacitor.isNativePlatform()) {
-    const [{ Filesystem, Directory }, { Share }] = await Promise.all([import('@capacitor/filesystem'), import('@capacitor/share')]);
-    const base64 = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onerror = () => reject(new Error('خواندن فایل برای ذخیره‌سازی ناموفق بود.'));
-      reader.onload = () => { const result = String(reader.result || ''); const comma = result.indexOf(','); if (comma < 0) reject(new Error('ساخت داده فایل ناموفق بود.')); else resolve(result.slice(comma + 1)); };
-      reader.readAsDataURL(blob);
-    });
-    const saved = await Filesystem.writeFile({ path: filename, data: base64, directory: Directory.Cache, recursive: true });
-    await Share.share({ title, dialogTitle: 'ذخیره یا ارسال فایل', files: [saved.uri] });
-    return;
+    const dataBase64 = await blobToBase64(blob);
+    const saved = await RayanDownload.saveFile({ filename, mimeType, dataBase64 });
+    return `فایل در پوشه ${saved.location} ذخیره شد.`;
   }
   if (typeof navigator.share === 'function' && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
     await navigator.share({ title, files: [file] });
-    return;
+    return 'پنجره اشتراک‌گذاری فایل باز شد.';
   }
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
-  link.href = url; link.download = filename; link.target = '_blank'; link.rel = 'noopener';
-  document.body.appendChild(link); link.click(); link.remove();
+  link.href = url;
+  link.download = filename;
+  link.target = '_blank';
+  link.rel = 'noopener';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+  return 'درخواست دریافت فایل به مرورگر ارسال شد.';
 }
 
 function chooseMimeType(): string {
@@ -53,6 +72,7 @@ export function PersianPairCapture() {
   const [singingQuality, setSingingQuality] = useState<InspectedTake | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [storageReady, setStorageReady] = useState(false);
   const [manifestUrl, setManifestUrl] = useState('');
   const [manifestBlob, setManifestBlob] = useState<Blob | null>(null);
@@ -211,14 +231,19 @@ export function PersianPairCapture() {
 
   const shareTake = async (take: SavedTake, kind: TakeKind) => {
     try {
+      setError('');
+      setNotice('');
       const extension = take.mimeType.includes('mp4') ? 'm4a' : 'webm';
-      await saveOrShareAudioFile(take.blob, 'rayan-fa-' + kind + '.' + extension, kind === 'speech' ? 'نمونه گفتار فارسی' : 'نمونه آواز فارسی');
+      const result = await saveOrShareAudioFile(take.blob, 'rayan-fa-' + kind + '.' + extension, kind === 'speech' ? 'نمونه گفتار فارسی' : 'نمونه آواز فارسی');
+      setNotice(result);
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'ذخیره یا اشتراک‌گذاری فایل انجام نشد.'); }
   };
 
   const downloadManifest = async () => {
     if (!speech || !singing || !consentAt) return;
     try {
+      setError('');
+      setNotice('');
       const [speechInfo, singingInfo] = await Promise.all([
         speechQuality ? Promise.resolve(speechQuality) : inspectAudio(speech),
         singingQuality ? Promise.resolve(singingQuality) : inspectAudio(singing),
@@ -322,8 +347,9 @@ export function PersianPairCapture() {
       {speechQuality!.report.passed && singingQuality!.report.passed ? 'هر دو فایل از آزمون‌های عددی اولیه عبور کرده‌اند؛ بازبینی شنیداری هنوز لازم است.' : 'حداقل یکی از فایل‌ها از آزمون کیفیت عبور نکرده است؛ نتیجه در JSON ثبت می‌شود.'}
     </p>}
     <button onClick={() => void downloadManifest()} disabled={!speech || !singing || !!recording || !consentAt} className="w-full rounded-lg border border-[#34B87E]/40 px-3 py-2.5 text-xs font-semibold text-[#34B87E] disabled:opacity-40">آماده‌سازی فایل مشخصات جفت صوتی (JSON)</button>
-    {manifestUrl && <><button type="button" onClick={() => manifestBlob && void saveOrShareAudioFile(manifestBlob, 'rayan-persian-pair-manifest.json', 'مشخصات جفت صوتی رایان').catch(cause => setError(cause instanceof Error ? cause.message : 'ذخیره فایل JSON انجام نشد.'))} className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#34B87E]/10 px-3 py-3 text-xs font-semibold text-[#34B87E]"><Download size={15}/>ذخیره فایل JSON در گوشی</button><a href={manifestUrl} download="rayan-persian-pair-manifest.json" className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#34B87E]/30 px-3 py-2 text-xs font-semibold text-[#34B87E]">دریافت مستقیم JSON (مرورگر)</a></>}
+    {manifestUrl && <><button type="button" onClick={() => { if (!manifestBlob) return; setError(''); setNotice(''); void saveOrShareAudioFile(manifestBlob, 'rayan-persian-pair-manifest.json', 'مشخصات جفت صوتی رایان').then(setNotice).catch(cause => setError(cause instanceof Error ? cause.message : 'ذخیره فایل JSON انجام نشد.')); }} className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#34B87E]/10 px-3 py-3 text-xs font-semibold text-[#34B87E]"><Download size={15}/>ذخیره فایل JSON در گوشی</button><a href={manifestUrl} download="rayan-persian-pair-manifest.json" className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#34B87E]/30 px-3 py-2 text-xs font-semibold text-[#34B87E]">دریافت مستقیم JSON (مرورگر)</a></>}
     <p className="text-[10px] leading-5 text-[#A4AAB6]">آزمون‌ها شامل مدت، نرخ نمونه‌برداری، تک‌کاناله‌بودن، شدت سیگنال، کلیپ‌شدن و نسبت سکوت‌اند. عبور از آزمون عددی به‌تنهایی به معنی تأیید کیفیت شنیداری یا آماده‌بودن برای آموزش نیست.</p>
+    {notice && <p role="status" className="text-xs leading-5 text-[#34B87E]">{notice}</p>}
     {error && <p role="alert" className="text-xs leading-5 text-[#F4A6A6]">{error}</p>}
   </section>;
 }
