@@ -1,0 +1,141 @@
+import { useEffect, useRef, useState } from 'react';
+import { Download, Mic, Square, ShieldCheck } from 'lucide-react';
+import { normalizePersianText } from '../lib/persianText';
+
+type TakeKind = 'speech' | 'singing';
+type SavedTake = { blob: Blob; url: string; mimeType: string; durationMs: number };
+const card = 'rounded-lg border border-white/10 bg-[#0E0F12] p-3 space-y-3';
+const button = 'rounded-lg px-3 py-2 text-xs font-semibold disabled:opacity-40';
+
+function chooseMimeType(): string {
+  if (typeof MediaRecorder === 'undefined') return '';
+  return ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].find(type => MediaRecorder.isTypeSupported(type)) || '';
+}
+
+export function PersianPairCapture() {
+  const [text, setText] = useState('');
+  const [consent, setConsent] = useState(false);
+  const [recording, setRecording] = useState<TakeKind | null>(null);
+  const [speech, setSpeech] = useState<SavedTake | null>(null);
+  const [singing, setSinging] = useState<SavedTake | null>(null);
+  const [elapsed, setElapsed] = useState(0);
+  const [error, setError] = useState('');
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const chunksRef = useRef<BlobPart[]>([]);
+  const startedAtRef = useRef(0);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (timerRef.current !== null) window.clearInterval(timerRef.current);
+    recorderRef.current?.state !== 'inactive' && recorderRef.current?.stop();
+    streamRef.current?.getTracks().forEach(track => track.stop());
+    if (speech?.url) URL.revokeObjectURL(speech.url);
+    if (singing?.url) URL.revokeObjectURL(singing.url);
+  }, [speech?.url, singing?.url]);
+
+  const start = async (kind: TakeKind) => {
+    setError('');
+    if (!consent) return setError('برای ضبط و استفاده پژوهشی از صدای خودت، رضایت صریح را فعال کن.');
+    if (normalizePersianText(text).length < 3) return setError('متن فارسی مشترک گفتار و آواز را وارد کن.');
+    if (recording) return;
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      return setError('ضبط امن مرورگر در این دستگاه یا مبدأ در دسترس نیست؛ سایت باید HTTPS باشد.');
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
+      });
+      const mimeType = chooseMimeType();
+      const recorder = new MediaRecorder(stream, mimeType ? { mimeType, audioBitsPerSecond: 128000 } : undefined);
+      chunksRef.current = [];
+      streamRef.current = stream;
+      recorderRef.current = recorder;
+      startedAtRef.current = Date.now();
+      recorder.ondataavailable = event => { if (event.data.size) chunksRef.current.push(event.data); };
+      recorder.onerror = () => setError('خطا در ضبط رخ داد؛ این برداشت را دوباره بگیر.');
+      recorder.onstop = () => {
+        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' });
+        const durationMs = Math.max(0, Date.now() - startedAtRef.current);
+        if (!blob.size) setError('فایل ضبط‌شده خالی است؛ دوباره تلاش کن.');
+        else {
+          const saved = { blob, url: URL.createObjectURL(blob), mimeType: blob.type, durationMs };
+          if (kind === 'speech') setSpeech(old => { if (old?.url) URL.revokeObjectURL(old.url); return saved; });
+          else setSinging(old => { if (old?.url) URL.revokeObjectURL(old.url); return saved; });
+        }
+        stream.getTracks().forEach(track => track.stop());
+        streamRef.current = null;
+        recorderRef.current = null;
+        setRecording(null);
+        if (timerRef.current !== null) window.clearInterval(timerRef.current);
+        timerRef.current = null;
+      };
+      recorder.start(500);
+      setRecording(kind);
+      setElapsed(0);
+      timerRef.current = window.setInterval(() => setElapsed(Math.floor((Date.now() - startedAtRef.current) / 1000)), 250);
+    } catch (cause) {
+      streamRef.current?.getTracks().forEach(track => track.stop());
+      streamRef.current = null;
+      setError(cause instanceof Error ? cause.message : 'دسترسی به میکروفون داده نشد.');
+    }
+  };
+
+  const stop = () => {
+    if (recorderRef.current && recorderRef.current.state !== 'inactive') recorderRef.current.stop();
+  };
+  const download = (take: SavedTake | null, kind: TakeKind) => {
+    if (!take) return;
+    const extension = take.mimeType.includes('mp4') ? 'm4a' : 'webm';
+    const anchor = document.createElement('a');
+    anchor.href = take.url;
+    anchor.download = `rayan-fa-${kind}.${extension}`;
+    anchor.click();
+  };
+  const downloadManifest = () => {
+    if (!speech || !singing) return;
+    const manifest = {
+      schema_version: '1.0.0',
+      pair_id: crypto.randomUUID(),
+      language: 'fa-IR',
+      text_original: text,
+      text_normalized: normalizePersianText(text),
+      recordings: {
+        speech: { file: speech.mimeType.includes('mp4') ? 'rayan-fa-speech.m4a' : 'rayan-fa-speech.webm', mime_type: speech.mimeType, duration_ms: speech.durationMs },
+        singing: { file: singing.mimeType.includes('mp4') ? 'rayan-fa-singing.m4a' : 'rayan-fa-singing.webm', mime_type: singing.mimeType, duration_ms: singing.durationMs },
+      },
+      consent: { confirmed: true, purpose: 'personal-persian-speech-to-singing-research', confirmed_at: new Date().toISOString() },
+      processing: { upload: 'not_performed', alignment: 'pending', training: 'not_performed' },
+    };
+    const blob = new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'rayan-persian-pair-manifest.json';
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return <section className={card} dir="rtl">
+    <div className="flex items-center gap-2 text-[#E8A33D]"><Mic size={17}/><h3 className="text-sm font-semibold text-[#F2F3F5]">ضبط جفت گفتار و آواز فارسی</h3></div>
+    <p className="text-xs leading-6 text-[#A4AAB6]">برای آموزش رفتار آواز فارسی، دو برداشت با دقیقاً یک متن لازم است: یک‌بار طبیعی صحبت کن و بار دوم همان متن را بخوان. ضبط‌ها فعلاً فقط در همین مرورگر می‌مانند و هیچ فایلی آپلود نمی‌شود.</p>
+    <textarea value={text} onChange={event => setText(event.target.value)} rows={3} maxLength={1200} className="w-full rounded-lg border border-white/10 bg-[#15171C] p-3 text-sm text-[#F2F3F5]" placeholder="متن کوتاه فارسی را وارد کن؛ همین متن را ابتدا بگو و سپس آواز بخوان…"/>
+    <label className="flex items-start gap-2 text-xs leading-6 text-[#D8DCE4]"><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} className="mt-1 accent-[#E8A33D]"/><span className="flex gap-1"><ShieldCheck size={15} className="mt-0.5 shrink-0 text-[#34B87E]"/>تأیید می‌کنم صدا متعلق به خودم است و برای پژوهش شخصی تبدیل گفتار به آواز از آن استفاده می‌کنم.</span></label>
+    <div className="grid grid-cols-2 gap-2">
+      {(['speech', 'singing'] as const).map(kind => {
+        const take = kind === 'speech' ? speech : singing;
+        const label = kind === 'speech' ? 'گفتار طبیعی' : 'آواز همان متن';
+        return <div key={kind} className="space-y-2 rounded-lg border border-white/10 bg-[#15171C] p-2">
+          <p className="text-xs font-semibold">{label}</p>
+          {recording === kind
+            ? <button onClick={stop} className={`${button} flex w-full items-center justify-center gap-1 bg-[#E05252] text-white`}><Square size={13}/>توقف · {elapsed} ثانیه</button>
+            : <button onClick={() => void start(kind)} disabled={!!recording || !consent || normalizePersianText(text).length < 3} className={`${button} flex w-full items-center justify-center gap-1 bg-[#E8A33D] text-[#0E0F12]`}><Mic size={13}/>شروع ضبط</button>}
+          {take && <><audio controls src={take.url} className="w-full"/><p className="text-[10px] text-[#A4AAB6]">{Math.round(take.durationMs / 1000)} ثانیه · {take.mimeType}</p><button onClick={() => download(take, kind)} className="flex w-full items-center justify-center gap-1 rounded-lg border border-white/10 py-2 text-[11px]"><Download size={13}/>دریافت فایل</button></>}
+        </div>;
+      })}
+    </div>
+    <button onClick={downloadManifest} disabled={!speech || !singing || !!recording} className="w-full rounded-lg border border-[#34B87E]/40 px-3 py-2.5 text-xs font-semibold text-[#34B87E] disabled:opacity-40">دریافت فایل مشخصات جفت صوتی (JSON)</button>
+    <p className="text-[10px] leading-5 text-[#A4AAB6]">نکته: این ضبط‌ها داده خام شخصی‌اند؛ فایل گفتار، فایل آواز و JSON را جداگانه نگه دار. تا وقتی مسیر نگهداری و حذف امن سرور نهایی نشده، آن‌ها را در سرویس‌های عمومی بارگذاری نکن.</p>
+    {error && <p role="alert" className="text-xs leading-5 text-[#F4A6A6]">{error}</p>}
+  </section>;
+}
