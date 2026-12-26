@@ -1,3 +1,5 @@
+import { handleSingingRequest } from "./singing-control-plane.js";
+
 const ALLOWED_ORIGINS = new Set(["https://sterio-rayan.pages.dev","capacitor://localhost","https://localhost","http://localhost"]);
 const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
 const DEFAULT_LYRIA_MODEL = "lyria-3-pro-preview";
@@ -281,6 +283,8 @@ export default {
     if (origin && !ALLOWED_ORIGINS.has(origin)) return json(request,{error:"Origin مجاز نیست."},403);
     const url=new URL(request.url);
     if(request.method==="OPTIONS") return new Response(null,{status:204,headers:cors(origin)});
+    const singingResponse = await handleSingingRequest(request,env,url);
+    if (singingResponse) return new Response(singingResponse.body, { status: singingResponse.status, statusText: singingResponse.statusText, headers: { ...Object.fromEntries(singingResponse.headers), ...cors(origin) } });
     if(url.pathname==="/api/health" && request.method==="GET") {
       return json(request,{ok:true,provider:"Google Gemini + Lyria",model:env.GEMINI_MODEL||DEFAULT_GEMINI_MODEL,lyriaModel:env.LYRIA_MODEL||DEFAULT_LYRIA_MODEL,configured:Boolean(env.GEMINI_API_KEY?.trim())});
     }
