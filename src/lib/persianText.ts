@@ -22,7 +22,7 @@ export interface PersianTextToken {
 export function normalizePersianText(input: string): string {
   if (typeof input !== "string") throw new TypeError("Persian text must be a string.");
   let value = input.normalize("NFC");
-  value = value.replace(/[ك,ي,ى,ۀ,ة]/gu, (character) => ARABIC_TO_PERSIAN[character] ?? character);
+  value = value.replace(/(?:ك|ي|ى|ۀ|ة)/gu, (character) => ARABIC_TO_PERSIAN[character] ?? character);
   value = value.replace(/[٠-٩]/gu, (digit) => PERSIAN_DIGITS[ARABIC_DIGITS.indexOf(digit)]);
   value = value.replace(/[۰-۹]/gu, (digit) => digit);
   value = value.replace(/[\u0640\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, "");
