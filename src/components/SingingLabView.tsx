@@ -51,6 +51,20 @@ export function SingingLabView({ userEmail, isAuthenticated, activeTakeId, lyric
   }, [activeTakeId]);
 
   useEffect(() => {
+    if (!enrollment?.enrollmentId || enrollment.status === 'ready' || enrollment.status === 'failed') return;
+    let active = true;
+    const timer = window.setInterval(async () => {
+      try {
+        const next = await getVoiceEnrollment(auth, enrollment.enrollmentId);
+        if (active) setEnrollment(next);
+      } catch (e) {
+        if (active) setError(e instanceof Error ? e.message : 'بررسی وضعیت پروفایل صدا ناموفق بود.');
+      }
+    }, 4000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [auth, enrollment?.enrollmentId, enrollment?.status]);
+
+  useEffect(() => {
     if (!job?.jobId || terminal.has(job.status)) return;
     const timer = window.setInterval(async () => {
       if (pollLock.current) return;
@@ -78,9 +92,11 @@ export function SingingLabView({ userEmail, isAuthenticated, activeTakeId, lyric
     try {
       const midi = new Midi(await file.arrayBuffer());
       const ppq = midi.header.ppq;
-      const all = midi.tracks.flatMap(track => track.notes);
-      if (!all.length) throw new Error('فایل MIDI نت قابل‌خواندن ندارد.');
-      if (all.length > 1200) throw new Error('تعداد نت‌های MIDI از سقف ۱۲۰۰ بیشتر است.');
+      const melodicTracks = midi.tracks.filter(track => !track.instrument.percussion && track.notes.length > 0);
+      const sourceTrack = [...melodicTracks].sort((a,b) => b.notes.length - a.notes.length)[0];
+      const all = sourceTrack?.notes || [];
+      if (!all.length) throw new Error('فایل MIDI ترک ملودیکِ دارای نت ندارد.');
+      if (all.length > 1200) throw new Error('تعداد نت‌های ترک ملودی از سقف ۱۲۰۰ بیشتر است.');
       const sorted = [...all].sort((a,b) => a.ticks - b.ticks);
       const lyricUnits = lyrics.trim().split(/\s+/u).filter(Boolean);
       const parsed = sorted.map((note, index) => {
@@ -175,7 +191,7 @@ export function SingingLabView({ userEmail, isAuthenticated, activeTakeId, lyric
       <div className="flex items-center gap-2"><FileMusic className="text-[#E8A33D]" size={19}/><h2 className="font-semibold">۲. شعر و ملودی</h2></div>
       <label className="block space-y-1.5"><span className="text-xs text-[#A4AAB6]">متن کامل شعر فارسی</span><textarea value={lyrics} onChange={e=>setLyrics(e.target.value)} rows={6} maxLength={6000} className={field} placeholder="متن شعر را وارد کن…"/></label>
       <label className="block space-y-1.5"><span className="text-xs text-[#A4AAB6]">فایل ملودی MIDI</span><input type="file" accept=".mid,.midi,audio/midi" onChange={e=>{const f=e.target.files?.[0];if(f)void handleMidi(f);}} className="block w-full text-xs text-[#A4AAB6] file:ml-3 file:rounded-lg file:border-0 file:bg-[#292D36] file:px-3 file:py-2 file:text-[#F2F3F5]"/></label>
-      {midiName && <p className="text-xs text-[#A4AAB6]">ملودی بارگذاری‌شده: {midiName} · {notes.length} نت</p>}
+      {midiName && <p className="text-xs text-[#A4AAB6]">ترک ملودیک انتخاب‌شده از فایل: {midiName} · {notes.length} نت</p>}
       <div className="grid grid-cols-2 gap-3">
         <label className="space-y-1.5 text-xs text-[#A4AAB6]">سرعت (BPM)<input type="number" min={40} max={220} value={tempo} onChange={e=>setTempo(Math.max(40,Math.min(220,Number(e.target.value)||40)))} className={field}/></label>
         <label className="space-y-1.5 text-xs text-[#A4AAB6]">میزان<select value={meter} onChange={e=>setMeter(e.target.value as typeof meter)} className={field}><option>4/4</option><option>6/8</option><option>3/4</option></select></label>
