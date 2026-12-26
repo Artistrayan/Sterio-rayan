@@ -64,6 +64,7 @@ test("reports honest capability status without requiring a configured GPU provid
   assert.equal(response.status, 200);
   const payload = await response.json();
   assert.equal(payload.providerConfigured, false);
+  assert.equal(payload.phonemizerConfigured, false);
   assert.equal(payload.inferenceReady, false);
   assert.equal(payload.language.status, "not_verified");
   assert.equal(payload.output.accompaniment, false);
@@ -88,8 +89,8 @@ test("proxies Persian phonemization with server-side credentials only", async ()
     });
     const response = await handleSingingRequest(request, {
       SINGING_PERSONAL_ACCESS_TOKEN: token,
-      SINGING_GPU_URL: "https://phonemizer.example",
-      SINGING_GPU_SERVICE_TOKEN: "server-side-provider-token-value-at-least-32",
+      PERSIAN_PHONEMIZER_URL: "https://phonemizer.example",
+      PERSIAN_PHONEMIZER_SERVICE_TOKEN: "server-side-provider-token-value-at-least-32",
     }, new URL(request.url));
     assert.equal(response.status, 200);
     assert.equal(captured.url, "https://phonemizer.example/v1/phonemize");
@@ -111,8 +112,8 @@ test("rejects unsupported language before calling the phonemizer provider", asyn
   });
   const response = await handleSingingRequest(request, {
     SINGING_PERSONAL_ACCESS_TOKEN: token,
-    SINGING_GPU_URL: "https://phonemizer.example",
-    SINGING_GPU_SERVICE_TOKEN: "server-side-provider-token-value-at-least-32",
+    PERSIAN_PHONEMIZER_URL: "https://phonemizer.example",
+    PERSIAN_PHONEMIZER_SERVICE_TOKEN: "server-side-provider-token-value-at-least-32",
   }, new URL(request.url));
   assert.equal(response.status, 400);
 });
