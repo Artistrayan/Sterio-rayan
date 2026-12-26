@@ -157,6 +157,9 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
     } finally { setPhonemizationBusy(false); }
   };
 
+  const updatePhoneme = (index: number, ipa: string) => setPhonemization(current => current
+    ? { ...current, tokens: current.tokens.map(token => token.index === index ? { ...token, ipa } : token) }
+    : current);
   const updateNoteLyric = (index: number, lyric: string) => setNotes(current => current.map((note, i) => i === index ? { ...note, lyric } : note));
 
   const handleEnroll = async () => {
@@ -251,11 +254,11 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
             <span className="font-semibold text-[#D8DCE4]">پیش‌نویس آوانویسی IPA</span>
             <span className="text-[#E8A33D]">{phonemization.engine} · {phonemization.engineVersion}</span>
           </div>
-          <p className="text-[11px] leading-5 text-[#A4AAB6]">این خروجی تلفظ واژه‌به‌واژه است؛ هجابندی خودکار ندارد و باید پیش از اتصال به نت‌ها بازبینی شود.</p>
+          <p className="text-[11px] leading-5 text-[#A4AAB6]">آوانویسی هر واژه قابل ویرایش است؛ هجابندی خودکار ندارد. اصلاحات را دستی انجام بده و پیش از اتصال به نت‌ها بازبینی کن.</p>
           <div className="max-h-52 space-y-1 overflow-y-auto">
             {phonemization.tokens.filter(token => token.kind === 'word').map(token => <div key={token.index} className="grid grid-cols-[1fr_1.2fr] gap-3 border-b border-white/5 py-1.5 text-xs">
               <span className="text-[#D8DCE4]">{token.text}</span>
-              <span className="text-left font-mono text-[#A4AAB6]" dir="ltr">{token.ipa || '—'}</span>
+              <input aria-label={"آوانویسی IPA واژه " + token.text} value={token.ipa} onChange={e=>updatePhoneme(token.index,e.target.value)} placeholder="IPA" className="min-w-0 rounded-md border border-white/10 bg-[#15171C] px-2 py-1 text-left font-mono text-xs text-[#A4AAB6]" dir="ltr"/>
             </div>)}
           </div>
           <span className="text-[10px] text-[#E8A33D]">وضعیت: نیازمند بازبینی انسانی</span>
