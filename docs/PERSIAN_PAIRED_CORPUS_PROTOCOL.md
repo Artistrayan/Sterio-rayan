@@ -41,6 +41,19 @@ The current downloadable browser manifest is an intake-side draft, not an accept
 - alignment confidence must be recorded; low-confidence segments require manual review;
 - split train/validation/test by speaker, never by random clips, to prevent speaker leakage.
 
+## Automated capture quality gates
+
+The browser capture flow applies deterministic pre-ingestion checks to each decoded take and records the measurements in the downloadable manifest. Current thresholds are:
+
+- duration: 1,000–30,000 ms;
+- decoded sample rate: 16–96 kHz;
+- channel count: exactly one;
+- non-empty signal and RMS >= 0.003;
+- clipped-sample ratio (absolute amplitude >= 0.999): <= 0.1%;
+- silence ratio (absolute amplitude < 0.01): <= 65%.
+
+A failed measurement marks the pair as rejected by automated measurement checks; it does not silently repair, normalize, denoise, resample, or discard the original audio. Passing all measurements is only a technical pre-screen. Human listening review, text/phoneme alignment, pronunciation review, and consent/retention validation remain mandatory before training.
+
 ## Prohibited shortcuts
 
 - Do not use evaluation-only or research-only audio as training data.
