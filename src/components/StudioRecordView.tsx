@@ -1,6 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { aiRequest } from '../lib/aiClient';
-import { audioBufferToWavBase64 } from '../audio/wavEncoder';
 import {
   Headphones,
   Mic,
@@ -135,35 +133,45 @@ export function StudioRecordView({
       setSongifyError('ابتدا یک برداشت صوتی ضبط یا انتخاب کن.');
       return;
     }
+    if (!lyrics.trim()) {
+      setSongifyError('ابتدا متن ترانه را در بخش شعر وارد یا انتخاب کن. تبدیل گفتار به متن فارسی آفلاین هنوز در این نسخه فعال نیست.');
+      return;
+    }
     setSongifyError(null);
     setSongifyLoading(true);
-    setSongDraft(null);
     setSongAudioUrl(null);
     try {
-      const audioBase64 = audioBufferToWavBase64(activeTakeBuffer, 60);
-      const response = await aiRequest('/api/ai/songify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          audioBase64,
-          mimeType: 'audio/wav',
-          titleHint: songTitle,
-          currentLyrics: lyrics,
-          preferredKey: musicalKey,
-          preferredScale: scale,
-          preferredBpm: bpm,
-        }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data?.error || 'تحلیل و تبدیل خوانش به ترانه ناموفق بود.');
-      const draft = data as AiSongDraft;
-      if (!draft.transcript?.trim() || !draft.lyrics?.trim()) {
-        throw new Error('هوش مصنوعی نتوانست متن قابل‌استفاده‌ای از ضبط استخراج کند. ضبط واضح‌تری انجام بده.');
-      }
+      // Build an offline song arrangement around the user's own recorded vocal.
+      const measured = activeTakeBuffer.duration;
+      const tempo = Math.max(60, Math.min(160, bpm));
+      const draft: AiSongDraft = {
+        title: songTitle || 'ترانه جدید',
+        transcript: lyrics.trim(),
+        lyrics: lyrics.trim(),
+        genre: 'پاپ تنظیم‌شده با صدای خودم',
+        mood: 'بر اساس اجرای ضبط‌شده',
+        bpm: tempo,
+        key: musicalKey,
+        scale,
+        meter: '4/4',
+        chordDegrees: [0, 5, 3, 4],
+        drums: {
+          kick: [1,0,0,0,0,0,1,0,1,0,0,0,0,0,1,0],
+          snare: [0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0],
+          hihat: [1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0],
+          perc: [0,0,0,1,0,0,0,0,0,0,0,1,0,0,1,0],
+        },
+        vocalSettings: {
+          autoTuneEnabled: true,
+          autoTuneStrength: Math.max(vocalSettings.autoTuneStrength, 65),
+          harmonyMode: vocalSettings.harmonyMode,
+        },
+        songPrompt: `Offline arrangement for the user's original vocal take, ${tempo} BPM, ${musicalKey} ${scale}. Recorded vocal duration: ${measured.toFixed(1)} seconds. Preserve the user's voice; do not synthesize or replace the singer.`,
+      };
       setSongDraft(draft);
       onApplySongDraft(draft);
     } catch (error) {
-      setSongifyError(error instanceof Error ? error.message : 'ارتباط با سرویس هوش مصنوعی برقرار نشد.');
+      setSongifyError(error instanceof Error ? error.message : 'ساخت تنظیم محلی ناموفق بود.');
     } finally {
       setSongifyLoading(false);
     }
