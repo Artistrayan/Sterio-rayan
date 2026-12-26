@@ -4,22 +4,6 @@ function json(data, status = 200) {
     headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
   });
 }
-function decodePart(value) {
-  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
-  const binary = atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "="));
-  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
-}
-function decodeJson(value) {
-  return JSON.parse(new TextDecoder().decode(decodePart(value)));
-}
-async function firebaseKeys() {
-  if (jwksCache.expiresAt > Date.now() && jwksCache.keys.length) return jwksCache.keys;
-  const response = await fetch(FIREBASE_JWKS_URL, { cf: { cacheTtl: 3600, cacheEverything: true } });
-  if (!response.ok) throw new Error("FIREBASE_KEY_FETCH_FAILED");
-  const data = await response.json();
-  jwksCache = { keys: data.keys || [], expiresAt: Date.now() + 50 * 60 * 1000 };
-  return jwksCache.keys;
-}
 function constantTimeEqual(a, b) {
   if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
   let diff = 0;
@@ -123,6 +107,20 @@ export async function handleSingingRequest(request, env, url) {
   const auth = await authenticate(request, env);
   if (auth.error) return auth.error;
   const config = providerConfig(env);
+  if (path === "/api/v1/singing/capabilities" && request.method === "GET") {
+    return json({
+      service: "rayan-singing",
+      access: "private",
+      providerConfigured: Boolean(config),
+      inferenceReady: false,
+      language: { code: "fa", status: "not_verified" },
+      model: { id: null, status: "not_connected" },
+      output: { format: "wav", stems: ["lead_vocal"], accompaniment: false },
+      message: config
+        ? "سرویس GPU تنظیم شده است؛ آمادگی مدل و پشتیبانی فارسی هنوز باید آزمایش شود."
+        : "سرویس GPU هنوز متصل نشده است."
+    });
+  }
   if (!config) return json({ error: "موتور پردازش ابری هنوز به Worker متصل نشده است.", code: "SINGING_ENGINE_UNAVAILABLE" }, 503);
 
   if (path === "/api/v1/voice/enrollments" && request.method === "POST") {
