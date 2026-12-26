@@ -45,3 +45,8 @@ Until these gates pass, `inferenceReady` remains false and the app must not clai
 ## Preferred research direction
 
 Keep the product contract as Persian lyrics + explicit melody/score + the user's own short speech reference → dry vocal-only WAV. Evaluate a Persian speech-to-singing model trained/adapted from paired speech/singing data, or a staged Persian speech-voice-clone + singing conversion pipeline. Do not select SoulX-Singer as the Persian production engine unless a real Persian phoneme frontend and quality evaluation are added. Do not use non-commercial checkpoints if the project later becomes commercial.
+
+
+## Detailed AlignSTS evaluation
+
+See [`ALIGNSTS_PERSIAN_EVALUATION.md`](./ALIGNSTS_PERSIAN_EVALUATION.md) for the implementation-level review of AlignSTS, its inference prerequisites, dataset licensing constraints, Persian paired-data requirements, and the staged adaptation plan. AlignSTS is a research candidate only; the released Chinese-oriented F0/duration/vocoder configuration is not Persian-ready.
