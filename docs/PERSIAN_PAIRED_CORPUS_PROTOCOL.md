@@ -1,0 +1,81 @@
+# Persian paired speech/singing corpus protocol
+
+## Purpose
+
+This is the data contract for the Persian speech-to-singing research pipeline. It is not a request to upload recordings yet. Recording UI and training jobs must be implemented only after the storage, consent, deletion, and data-provenance checks are in place.
+
+## Minimum paired unit
+
+Each training unit is one spoken take and one sung take by the same consenting speaker, using the exact same normalized Persian text. A speech-only voice sample may condition speaker identity, but it does not provide the paired acoustic evidence needed to learn singing duration, F0, vibrato, sustained vowels, and phrase timing.
+
+Required fields:
+- `pair_id`: cryptographically random UUID, not derived from user identity.
+- `speaker_id`: opaque owner-scoped identifier; never an email, account ID, or device ID.
+- `language`: fixed to `fa-IR` for this corpus.
+- `text_original` and `text_normalized`: retain both forms for auditability.
+- `speech_audio` and `singing_audio`: separate dry mono audio assets.
+- `sample_rate_hz`, `channels`, `codec`, `duration_ms`, and measured peak/RMS.
+- `consent_version`, `consented_at`, `purpose`, and `retention_expires_at`.
+- `alignment_status`: pending, reviewed, accepted, rejected.
+- `annotation_version`: versioned phone inventory and alignment toolchain.
+- `rights_basis`: self-recorded or explicit documented permission.
+
+## Recording protocol
+
+1. Record spoken and sung takes in the same quiet room, with the same microphone distance and gain.
+2. Keep the voice dry: no backing track, reverb, pitch correction, noise gate, or mastering.
+3. Speak naturally in the first take; sing the exact same words in the second take.
+4. Do not force a melody during speech. Melody and sung F0 are annotated from the sung take or score.
+5. Reject clipping, severe noise, overlapping speakers, accompaniment leakage, and mismatched text.
+6. Keep each take short and repeatable; store the original source losslessly where possible.
+7. Do not retain raw samples indefinitely. Deletion of a pair must remove audio, derived features, alignments, and training-cache copies associated with it.
+
+## Data quality gates
+
+- speech/singing text must match after approved Persian normalization;
+- audio must be non-empty, mono after controlled conversion, and have a supported sample rate;
+- peak clipping and silence ratios must be measured;
+- speech and singing duration must be within configured limits;
+- alignment confidence must be recorded; low-confidence segments require manual review;
+- split train/validation/test by speaker, never by random clips, to prevent speaker leakage.
+
+## Prohibited shortcuts
+
+- Do not use evaluation-only or research-only audio as training data.
+- Do not use public recordings or another person's voice without explicit training and synthesis permission.
+- Do not label ordinary speech as singing or fabricate F0/duration labels.
+- Do not train on music mixtures as if they were isolated vocal stems.
+- Do not upload data to a free notebook/provider without checking its retention, visibility, and deletion controls.
+
+## Example manifest (schema illustration only)
+
+```json
+{
+  "schema_version": "1.0.0",
+  "pair_id": "UUID",
+  "speaker_id": "opaque-owner-scoped-id",
+  "language": "fa-IR",
+  "text_original": "متن اصلی",
+  "text_normalized": "متن نرمال‌شده",
+  "speech_audio": "relative/path/speech.wav",
+  "singing_audio": "relative/path/singing.wav",
+  "audio": {
+    "sample_rate_hz": 48000,
+    "channels": 1,
+    "codec": "pcm_s16le"
+  },
+  "consent": {
+    "version": "1",
+    "purpose": "personal-speech-to-singing-research",
+    "consented_at": "ISO-8601",
+    "retention_expires_at": "ISO-8601"
+  },
+  "alignment": {
+    "status": "pending",
+    "annotation_version": "fa-phone-inventory-v1"
+  },
+  "rights_basis": "self-recorded"
+}
+```
+
+The example is a schema illustration, not a real recording or a training sample.
