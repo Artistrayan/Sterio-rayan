@@ -6,6 +6,7 @@ import { loadTakeBlob } from '../audio/storage';
 
 interface Props {
   userEmail: string | null;
+  userId: string | null;
   isAuthenticated: boolean;
   activeTakeId: string | null;
   lyrics: string;
@@ -16,7 +17,7 @@ const terminal = new Set(['succeeded', 'failed', 'cancelled', 'expired']);
 const panel = 'rounded-xl border border-white/[0.08] bg-[#15171C] p-5 space-y-4';
 const field = 'w-full rounded-lg border border-white/[0.1] bg-[#0E0F12] px-3 py-2.5 text-sm text-[#F2F3F5] focus:border-[#E8A33D] focus:outline-none';
 
-export function SingingLabView({ userEmail, isAuthenticated, activeTakeId, lyrics: initialLyrics, bpm }: Props) {
+export function SingingLabView({ userEmail, userId, isAuthenticated, activeTakeId, lyrics: initialLyrics, bpm }: Props) {
   const [lyrics, setLyrics] = useState(initialLyrics);
   const [sample, setSample] = useState<Blob | null>(null);
   const [sampleName, setSampleName] = useState('');
@@ -40,6 +41,19 @@ export function SingingLabView({ userEmail, isAuthenticated, activeTakeId, lyric
   }}), []);
 
   useEffect(() => { setLyrics(initialLyrics); }, [initialLyrics]);
+  useEffect(() => {
+    if (!userId) { setEnrollment(null); return; }
+    let active = true;
+    const storageKey = 'rayan_singing_enrollment_v1_' + userId;
+    const storedId = localStorage.getItem(storageKey);
+    if (!storedId) { setEnrollment(null); return; }
+    getVoiceEnrollment(auth, storedId).then(value => {
+      if (active) setEnrollment(value);
+    }).catch(() => {
+      if (active) localStorage.removeItem(storageKey);
+    });
+    return () => { active = false; };
+  }, [auth, userId]);
   useEffect(() => {
     let alive = true;
     if (!activeTakeId) return;
@@ -126,6 +140,7 @@ export function SingingLabView({ userEmail, isAuthenticated, activeTakeId, lyric
     try {
       const result = await enrollVoice(auth, sample, consent);
       setEnrollment(result);
+      if (userId) localStorage.setItem('rayan_singing_enrollment_v1_' + userId, result.enrollmentId);
       if (result.status === 'queued' || result.status === 'processing') {
         const updated = await getVoiceEnrollment(auth, result.enrollmentId);
         setEnrollment(updated);
@@ -137,7 +152,7 @@ export function SingingLabView({ userEmail, isAuthenticated, activeTakeId, lyric
   const handleDeleteEnrollment = async () => {
     if (!enrollment) return;
     setEnrollmentBusy(true); setError('');
-    try { await deleteVoiceEnrollment(auth, enrollment.enrollmentId); setEnrollment(null); setJob(null); setAudioUrl(old => { if (old) URL.revokeObjectURL(old); return ''; }); }
+    try { await deleteVoiceEnrollment(auth, enrollment.enrollmentId); if (userId) localStorage.removeItem('rayan_singing_enrollment_v1_' + userId); setEnrollment(null); setJob(null); setAudioUrl(old => { if (old) URL.revokeObjectURL(old); return ''; }); }
     catch (e) { setError(e instanceof Error ? e.message : 'حذف پروفایل صدا انجام نشد.'); }
     finally { setEnrollmentBusy(false); }
   };
