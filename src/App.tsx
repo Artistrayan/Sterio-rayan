@@ -7,6 +7,8 @@ import { LyricsView } from './components/LyricsView';
 import { MusicView } from './components/MusicView';
 import { VocalMixView } from './components/VocalMixView';
 import { MasterExportView } from './components/MasterExportView';
+import { observeFirebaseUser, signInWithGoogle, signOutFirebase } from './lib/firebaseAuth';
+import type { User } from 'firebase/auth';
 import type {
   AcousticStats,
   AiSongDraft,
@@ -143,6 +145,26 @@ export default function App() {
   const [pitchReading, setPitchReading] = useState<PitchReading | null>(null);
   const [pitchHistory, setPitchHistory] = useState<{ midi: number; inTune: boolean }[]>([]);
   const [statusError, setStatusError] = useState<string | null>(null);
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+
+  useEffect(() => observeFirebaseUser(setFirebaseUser, (error) => setStatusError(error.message)), []);
+
+  const handleGoogleSignIn = useCallback(async () => {
+    try {
+      await signInWithGoogle();
+    } catch (error) {
+      setStatusError(error instanceof Error ? error.message : 'ورود با گوگل انجام نشد.');
+    }
+  }, []);
+
+  const handleGoogleSignOut = useCallback(async () => {
+    try {
+      await signOutFirebase();
+      setFirebaseUser(null);
+    } catch (error) {
+      setStatusError(error instanceof Error ? error.message : 'خروج از حساب انجام نشد.');
+    }
+  }, []);
 
   // Refs for real-time audio graph
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -1150,6 +1172,9 @@ export default function App() {
         activeTab={activeTab}
         onChangeTab={setActiveTab}
         onOpenExport={() => setActiveTab('master')}
+        userEmail={firebaseUser?.email || null}
+        onSignIn={handleGoogleSignIn}
+        onSignOut={handleGoogleSignOut}
       />
 
       <main className="app-main-scroll mx-auto max-w-[1440px] px-4 py-6 sm:px-6">
