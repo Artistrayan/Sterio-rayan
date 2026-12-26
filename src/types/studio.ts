@@ -181,6 +181,14 @@ export interface PitchReading {
   inTune: boolean;
 }
 
+export interface VoiceIdentityProfile {
+  version: 1;
+  createdAt: number;
+  sourceDuration: number;
+  sampleRate: number;
+  stats: AcousticStats;
+}
+
 export interface AiVocalCoachResult {
   presetLabel: string;
   summary: string;
