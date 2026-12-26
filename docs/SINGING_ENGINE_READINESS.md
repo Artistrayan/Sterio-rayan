@@ -59,3 +59,10 @@ A separately deployable CPU service now lives in `services/persian-phonemizer`. 
 Important limits are explicit in the API response: `status=draft_requires_review` and `syllableSegmentation=false`. eSpeak NG is a general-purpose G2P frontend; Persian short vowels are often absent from ordinary spelling, so the generated IPA must be reviewed by a fluent speaker. It is not a Persian singing model and does not create note-level syllable alignment. The next alignment stage must consume reviewed phoneme/syllable annotations rather than infer them from letters.
 
 The service uses eSpeak NG, which is GPL-3.0-or-later. Keep it as a separate service and include the corresponding license/source notices when distributing the service image or modified eSpeak NG components. Review the license before bundling it into any proprietary client or distributing binaries. See the [upstream project](https://github.com/espeak-ng/espeak-ng) and [license](https://github.com/espeak-ng/espeak-ng/blob/master/COPYING).
+
+
+### Note-to-syllable alignment behavior
+
+MIDI import intentionally leaves note lyric slots blank. It must not assign one whole word to each MIDI note: Persian words may span multiple notes, and one syllable may be sustained across several notes. The Singing Lab therefore accepts a user-reviewed syllable sequence in performance order, checks that its item count exactly matches the imported note count, and only then applies the sequence. For melisma, repeat the same syllable for each note it spans. The individual note lyric fields remain editable afterward. Editing the source lyrics invalidates the IPA draft and previous note assignments.
+
+The eSpeak NG result is a per-word pronunciation draft. The UI allows manual IPA correction, but does not claim that word-level IPA is a syllabifier or that a machine has verified the lyric-to-note alignment.
