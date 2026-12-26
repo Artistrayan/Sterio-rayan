@@ -78,12 +78,12 @@ def phonemize(payload: PhonemizeRequest, authorization: str | None = Header(defa
     if not normalized:
         raise HTTPException(status_code=422, detail="Text is empty after normalization")
     raw_tokens = WORD_PATTERN.findall(normalized)
-    word_count = sum(1 for token in raw_tokens if re.fullmatch(r"[\\u0600-\\u06FF\\u0750-\\u077F\\u08A0-\\u08FF\\uFB50-\\uFDFF\\uFE70-\\uFEFF0-9۰-۹]+(?:‌[\\u0600-\\u06FF\\u0750-\\u077F\\u08A0-\\u08FF\\uFB50-\\uFDFF\\uFE70-\\uFEFF]+)*", token) and not token.isdigit())
+    word_count = sum(1 for token in raw_tokens if any(unicodedata.category(char).startswith("L") for char in token))
     if word_count > MAX_WORDS:
         raise HTTPException(status_code=422, detail=f"Text exceeds the {MAX_WORDS}-word phonemization limit")
     tokens: list[dict[str, object]] = []
     for index, token in enumerate(raw_tokens):
-        is_word = bool(re.fullmatch(r"[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF0-9۰-۹]+(?:‌[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]+)*", token))
+        is_word = any(unicodedata.category(char).startswith("L") for char in token)
         ipa = phonemize_word(token) if is_word and not token.isdigit() else ""
         tokens.append({"index": index, "text": token, "kind": "word" if is_word else "punctuation", "ipa": ipa})
     return {
