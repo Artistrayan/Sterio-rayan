@@ -3,6 +3,7 @@ import { Midi } from '@tonejs/midi';
 import { CheckCircle2, CloudUpload, FileAudio, FileMusic, Loader2, Music2, ShieldCheck, Trash2, Wand2 } from 'lucide-react';
 import { cancelSingingJob, createSingingJob, deleteVoiceEnrollment, downloadSingingVocal, enrollVoice, getSingingJob, getVoiceEnrollment, type SingingAuth, type SingingJob, type SingingNote } from '../lib/singingClient';
 import { loadTakeBlob } from '../audio/storage';
+import { getFirebaseIdToken } from '../lib/firebaseAuth';
 
 interface Props {
   userEmail: string | null;
@@ -35,10 +36,7 @@ export function SingingLabView({ userEmail, userId, isAuthenticated, activeTakeI
   const [loadingTake, setLoadingTake] = useState(false);
   const pollLock = useRef(false);
 
-  const auth: SingingAuth = useMemo(() => ({ getIdToken: async () => {
-    const { getFirebaseIdToken } = await import('../lib/firebaseAuth');
-    return getFirebaseIdToken();
-  }}), []);
+  const auth: SingingAuth = useMemo(() => ({ getIdToken: getFirebaseIdToken }), []);
 
   useEffect(() => { setLyrics(initialLyrics); }, [initialLyrics]);
   useEffect(() => {
