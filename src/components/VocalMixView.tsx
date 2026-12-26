@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { aiRequest } from '../lib/aiClient';
 import { Headphones, Loader2, Sparkles, Users } from 'lucide-react';
 import type {
   AcousticStats,
@@ -60,7 +61,7 @@ export function VocalMixView({
     setError(null);
     setIsLoading(true);
     try {
-      const res = await fetch('/api/ai/vocal-coach', {
+      const res = await aiRequest('/api/ai/vocal-coach', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
