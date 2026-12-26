@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hmac
 import os
 import re
 import shutil
@@ -13,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 APP_VERSION = "0.1.0"
 MAX_TEXT_LENGTH = 6000
+MAX_WORDS = 160
 ARABIC_TO_PERSIAN = str.maketrans({"ك": "ک", "ي": "ی", "ى": "ی", "ۀ": "هٔ", "ة": "ه"})
 ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "۰۱۲۳۴۵۶۷۸۹")
 WORD_PATTERN = re.compile(r"[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]+(?:‌[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]+)*|[۰-۹0-9]+|[^\s]", re.UNICODE)
@@ -49,7 +51,7 @@ def phonemize_word(word: str) -> str:
         [executable, "-q", "--ipa=3", "-v", "fa", word],
         capture_output=True,
         text=True,
-        timeout=8,
+        timeout=3,
         check=True,
     )
     return re.sub(r"\s+", " ", result.stdout.strip())
@@ -69,14 +71,18 @@ def phonemize(payload: PhonemizeRequest, authorization: str | None = Header(defa
     expected = os.getenv("RAYAN_PHONEMIZER_TOKEN", "").strip()
     if len(expected) < 32:
         raise HTTPException(status_code=503, detail="Phonemizer service token is not configured")
-    if not authorization or not authorization.startswith("Bearer ") or not __import__("hmac").compare_digest(authorization[7:], expected):
+    if not authorization or not authorization.startswith("Bearer ") or not hmac.compare_digest(authorization[7:], expected):
         raise HTTPException(status_code=401, detail="Unauthorized")
 
     normalized = normalize_persian(payload.text)
     if not normalized:
         raise HTTPException(status_code=422, detail="Text is empty after normalization")
+    raw_tokens = WORD_PATTERN.findall(normalized)
+    word_count = sum(1 for token in raw_tokens if re.fullmatch(r"[\\u0600-\\u06FF\\u0750-\\u077F\\u08A0-\\u08FF\\uFB50-\\uFDFF\\uFE70-\\uFEFF0-9۰-۹]+(?:‌[\\u0600-\\u06FF\\u0750-\\u077F\\u08A0-\\u08FF\\uFB50-\\uFDFF\\uFE70-\\uFEFF]+)*", token) and not token.isdigit())
+    if word_count > MAX_WORDS:
+        raise HTTPException(status_code=422, detail=f"Text exceeds the {MAX_WORDS}-word phonemization limit")
     tokens: list[dict[str, object]] = []
-    for index, token in enumerate(WORD_PATTERN.findall(normalized)):
+    for index, token in enumerate(raw_tokens):
         is_word = bool(re.fullmatch(r"[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF0-9۰-۹]+(?:‌[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]+)*", token))
         ipa = phonemize_word(token) if is_word and not token.isdigit() else ""
         tokens.append({"index": index, "text": token, "kind": "word" if is_word else "punctuation", "ipa": ipa})
