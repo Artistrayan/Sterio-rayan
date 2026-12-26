@@ -31,8 +31,6 @@ export function PersianPairCapture() {
     if (timerRef.current !== null) window.clearInterval(timerRef.current);
     recorderRef.current?.state !== 'inactive' && recorderRef.current?.stop();
     streamRef.current?.getTracks().forEach(track => track.stop());
-    if (speech?.url) URL.revokeObjectURL(speech.url);
-    if (singing?.url) URL.revokeObjectURL(singing.url);
     urlsRef.current.forEach(url => URL.revokeObjectURL(url));
   }, []);
 
