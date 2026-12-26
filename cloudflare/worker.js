@@ -96,31 +96,77 @@ function parseJsonText(value) {
 }
 async function geminiStructured(request, env, input, system, schema) {
   if (!env.GEMINI_API_KEY?.trim()) return { response: json(request, { error: "کلید Gemini هنوز در Cloudflare Worker ثبت نشده است.", code: "AI_NOT_CONFIGURED" }, 503) };
-  const upstream = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-    body: JSON.stringify({
-      model: env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL,
-      input,
-      system_instruction: system,
-      response_format: { type: "text", mime_type: "application/json", schema },
-      store: false
-    }),
-    signal: AbortSignal.timeout(55000)
-  });
-  const payload = await upstream.json();
-  if (!upstream.ok) {
-    const message = upstream.status === 429
-      ? "محدودیت یا سهمیه Gemini پر شده است؛ بعداً دوباره تلاش کن."
-      : upstream.status === 401 || upstream.status === 403
-        ? "کلید Gemini معتبر نیست یا دسترسی مدل فعال نشده است."
-        : txt(payload?.error?.message, "سرویس Gemini درخواست را نپذیرفت.", 500);
-    return { response: json(request, { error: message, code: payload?.error?.status || "GEMINI_ERROR" }, upstream.status === 429 ? 429 : 502) };
+
+  // Retry transient capacity errors, then fail over to supported Flash models.
+  const primary = env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL;
+  const configuredFallbacks = txt(env.GEMINI_FALLBACK_MODELS, "gemini-3.5-flash,gemini-3.5-flash-lite", 300)
+    .split(",").map(value => value.trim()).filter(Boolean);
+  const models = [...new Set([primary, ...configuredFallbacks])];
+  let lastStatus = 503;
+  let lastPayload = null;
+
+  for (let modelIndex = 0; modelIndex < models.length; modelIndex++) {
+    const model = models[modelIndex];
+    for (let attempt = 0; attempt < 2; attempt++) {
+      let upstream;
+      try {
+        upstream = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+          body: JSON.stringify({
+            model,
+            input,
+            system_instruction: system,
+            response_format: { type: "text", mime_type: "application/json", schema },
+            store: false
+          }),
+          signal: AbortSignal.timeout(55000)
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "خطای ارتباط با Gemini";
+        if (attempt === 0) {
+          await new Promise(resolve => setTimeout(resolve, 1200));
+          continue;
+        }
+        lastPayload = { error: { message, status: "NETWORK_ERROR" } };
+        lastStatus = 503;
+        break;
+      }
+
+      const payload = await upstream.json().catch(() => ({}));
+      if (upstream.ok) {
+        const text = outputText(payload);
+        if (!text) return { response: json(request, { error: "Gemini پاسخ متنی قابل‌استفاده برنگرداند.", model }, 502) };
+        try { return { data: parseJsonText(text), model }; }
+        catch { return { response: json(request, { error: "ساختار پاسخ هوش مصنوعی معتبر نبود؛ دوباره تلاش کن.", model }, 502) }; }
+      }
+
+      lastStatus = upstream.status;
+      lastPayload = payload;
+      if (upstream.status === 401 || upstream.status === 403) {
+        const message = "کلید Gemini معتبر نیست یا دسترسی مدل فعال نشده است.";
+        return { response: json(request, { error: message, code: payload?.error?.status || "GEMINI_AUTH_ERROR" }, upstream.status) };
+      }
+      // A 429 can indicate exhausted project quota, so do not silently multiply usage.
+      if (upstream.status === 429) {
+        const message = "سهمیه یا محدودیت درخواست Gemini فعال شده است. وضعیت سهمیه و صورتحساب پروژه Google AI را بررسی کن.";
+        return { response: json(request, { error: message, code: payload?.error?.status || "RESOURCE_EXHAUSTED" }, 429) };
+      }
+      if (upstream.status !== 503 && upstream.status !== 500) {
+        return { response: json(request, { error: txt(payload?.error?.message, "سرویس Gemini درخواست را نپذیرفت.", 500), code: payload?.error?.status || "GEMINI_ERROR" }, 502) };
+      }
+      if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 1200));
+      else break;
+    }
   }
-  const text = outputText(payload);
-  if (!text) return { response: json(request, { error: "Gemini پاسخ متنی قابل‌استفاده برنگرداند." }, 502) };
-  try { return { data: parseJsonText(text) }; }
-  catch { return { response: json(request, { error: "ساختار پاسخ هوش مصنوعی معتبر نبود؛ دوباره تلاش کن." }, 502) }; }
+
+  const detail = txt(lastPayload?.error?.message, "مدل اصلی و مدل‌های جایگزین موقتاً در دسترس نیستند.", 500);
+  return { response: json(request, {
+    error: "مدل اصلی Gemini با وجود تلاش مجدد در دسترس نبود و مدل‌های جایگزین نیز موفق نشدند. کمی بعد دوباره امتحان کن.",
+    detail,
+    code: lastPayload?.error?.status || "GEMINI_CAPACITY_EXHAUSTED",
+    attemptedModels: models
+  }, lastStatus === 429 ? 429 : 503) };
 }
 async function handleLyrics(request, env, body) {
   const mode = body.mode === "edit" ? "edit" : "generate";
