@@ -45,7 +45,8 @@ async function callGpu(config, path, method, ownerId, body, contentType) {
   try { payload = text ? JSON.parse(text) : {}; } catch { payload = { error: "GPU service returned invalid JSON" }; }
   if (!response.ok) {
     const status = response.status === 404 ? 404 : response.status === 409 ? 409 : response.status === 429 ? 429 : response.status >= 500 ? 502 : 400;
-    return json({ error: typeof payload.error === "string" ? payload.error.slice(0, 400) : "سرویس پردازش آواز درخواست را نپذیرفت.", code: payload.code || "SINGING_PROVIDER_ERROR" }, status);
+    const detail = typeof payload.error === "string" ? payload.error : typeof payload.detail === "string" ? payload.detail : "سرویس پردازش آواز درخواست را نپذیرفت.";
+    return json({ error: detail.slice(0, 400), code: payload.code || "SINGING_PROVIDER_ERROR" }, status);
   }
   return json(payload, response.status);
 }
@@ -122,6 +123,17 @@ export async function handleSingingRequest(request, env, url) {
     });
   }
   if (!config) return json({ error: "موتور پردازش ابری هنوز به Worker متصل نشده است.", code: "SINGING_ENGINE_UNAVAILABLE" }, 503);
+
+  if (path === "/api/v1/singing/phonemize" && request.method === "POST") {
+    const length = Number(request.headers.get("Content-Length") || 0);
+    if (length > 16_000) return json({ error: "متن برای تحلیل تلفظ بیش از حد بزرگ است." }, 413);
+    let body;
+    try { body = await request.json(); } catch { return json({ error: "بدنه JSON معتبر نیست." }, 400); }
+    const text = typeof body.text === "string" ? body.text.trim() : "";
+    if (!text || text.length > 6000) return json({ error: "متن فارسی باید بین ۱ تا ۶۰۰۰ نویسه باشد." }, 400);
+    if (body.language !== "fa") return json({ error: "این سرویس فقط برای زبان فارسی پیکربندی شده است." }, 400);
+    return callGpu(config, "/v1/phonemize", "POST", auth.uid, JSON.stringify({ language: "fa", text }), "application/json");
+  }
 
   if (path === "/api/v1/voice/enrollments" && request.method === "POST") {
     const length = Number(request.headers.get("Content-Length") || 0);
