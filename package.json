@@ -48,5 +48,8 @@
     "typescript": "^7.0.2",
     "vite-plugin-pwa": "^2.0.0",
     "@capacitor/cli": "^7.4.3"
+  },
+  "overrides": {
+    "glob": "^15.0.3"
   }
 }
