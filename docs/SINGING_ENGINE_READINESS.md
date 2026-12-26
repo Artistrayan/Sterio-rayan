@@ -1,0 +1,36 @@
+# Singing engine readiness and provider decision
+
+## Current API contract
+
+The Cloudflare Worker is the private control plane. The GPU provider must implement:
+- `POST /v1/voice/enrollments` (multipart audio + explicit consent)
+- `GET|DELETE /v1/voice/enrollments/{id}`
+- `POST /v1/singing/jobs` (Persian lyrics, MIDI-derived note events, lead-vocal-only output)
+- `GET|DELETE /v1/singing/jobs/{id}`
+- `GET /v1/singing/jobs/{id}/audio` (WAV)
+
+Worker-to-provider authentication uses a separate bearer secret. Client personal access never reaches the provider.
+
+## Model evaluation: SoulX-Singer
+
+SoulX-Singer is Apache-2.0 and supports score/MIDI-conditioned singing synthesis, but its official phone set contains only `en`, `zh`, and `yue` token families. Its preprocessing path also selects Mandarin, English, or Cantonese ASR. Persian is therefore **not supported by the released phoneme inventory/preprocessing path** and must not be enabled by mapping Persian characters to unknown tokens.
+
+Its official SVS pipeline consumes a singing reference WAV plus reference metadata and target metadata. A plain spoken voice sample is not proven to be a valid prompt. The separate SVC path consumes source singing audio; it is not text-to-singing from speech.
+
+## Free GPU provider constraints
+
+- Hugging Face ZeroGPU: free-hosted Spaces are possible for eligible accounts, but the documented free quota is 5 GPU minutes/day. This is suitable for bounded experiments, not a reliable always-on inference API.
+- Kaggle: free GPU notebooks have weekly quota and session limits. They are suitable for on-demand experiments/batch evaluation, not a persistent public API.
+
+No paid GPU, trial billing, or auto-billed credits may be enabled.
+
+## Acceptance gates before enabling inference
+
+1. A real GPU worker loads the exact pinned model and reports GPU/model health.
+2. Persian phonemization maps into a model-supported phoneme inventory; unknown-token rate is measured and rejected above threshold.
+3. Speech-only enrollment is tested. If the selected model requires a singing reference, the UI must request singing audio or a distinct speech-to-singing adaptation model must be trained.
+4. A Persian test suite covers isolated consonants/vowels, connected words, ezafe, colloquial forms, long vowels, and consonant clusters.
+5. Audio output is verified as a single dry lead vocal WAV, with no accompaniment.
+6. User data is owner-scoped, encrypted in transit, short-lived by default, and deletable.
+
+Until these gates pass, `inferenceReady` remains false and the app must not claim Persian synthesis is operational.
