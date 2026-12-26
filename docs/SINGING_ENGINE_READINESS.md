@@ -34,3 +34,14 @@ No paid GPU, trial billing, or auto-billed credits may be enabled.
 6. User data is owner-scoped, encrypted in transit, short-lived by default, and deletable.
 
 Until these gates pass, `inferenceReady` remains false and the app must not claim Persian synthesis is operational.
+
+
+## Additional Persian speech-to-singing research
+
+- `mehdi-hf/pocket-tts-farsi-v2` is a Persian speech TTS model with short-prompt voice cloning, but it is licensed CC-BY-NC-4.0 and produces speech, not singing. It requires the paired Persian phonemizer and its documented fork/config; direct Persian-script input is explicitly invalid. It is not a singing engine and must not be presented as one.
+- GTSinger includes paired speech and singing data plus speech-to-singing benchmarks (AlignSTS / StyleSinger), but its nine released languages are Chinese, English, Japanese, Korean, Russian, Spanish, French, German, and Italian—not Persian. A Persian system would require a separately licensed Persian paired speech/singing corpus and training or adaptation; simply changing the language label is not sufficient.
+- Public Persian RVC checkpoints exist, but they represent trained singer identities rather than a model personalized to this user's speech. RVC is voice conversion, not text-to-singing, and it still needs a suitable Persian singing source.
+
+## Preferred research direction
+
+Keep the product contract as Persian lyrics + explicit melody/score + the user's own short speech reference → dry vocal-only WAV. Evaluate a Persian speech-to-singing model trained/adapted from paired speech/singing data, or a staged Persian speech-voice-clone + singing conversion pipeline. Do not select SoulX-Singer as the Persian production engine unless a real Persian phoneme frontend and quality evaluation are added. Do not use non-commercial checkpoints if the project later becomes commercial.
