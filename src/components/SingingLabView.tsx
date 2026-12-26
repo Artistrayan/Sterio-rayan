@@ -261,7 +261,7 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
             <span className="font-semibold text-[#D8DCE4]">پیش‌نویس آوانویسی IPA</span>
             <span className="text-[#E8A33D]">{phonemization.engine} · {phonemization.engineVersion}</span>
           </div>
-          <p className="text-[11px] leading-5 text-[#A4AAB6]">آوانویسی هر واژه قابل ویرایش است؛ هجابندی خودکار ندارد. اصلاحات را دستی انجام بده و پیش از اتصال به نت‌ها بازبینی کن.</p>
+          <p className="text-[11px] leading-5 text-[#A4AAB6]">آوانویسی هر واژه قابل ویرایش است؛ فعلاً فقط برای راهنمای هجابندی دستی است و به موتور آواز ارسال نمی‌شود. هجابندی خودکار نداریم.</p>
           <div className="max-h-52 space-y-1 overflow-y-auto">
             {phonemization.tokens.filter(token => token.kind === 'word').map(token => <div key={token.index} className="grid grid-cols-[1fr_1.2fr] gap-3 border-b border-white/5 py-1.5 text-xs">
               <span className="text-[#D8DCE4]">{token.text}</span>
