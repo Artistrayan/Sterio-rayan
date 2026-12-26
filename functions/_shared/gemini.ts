@@ -104,7 +104,7 @@ export async function runGemini(
         },
         store: false,
       }),
-      signal: AbortSignal.timeout(55_000),
+      signal: AbortSignal.timeout(25_000),
     });
 
     const payload = await upstream.json() as {
