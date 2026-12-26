@@ -3,6 +3,7 @@ import { Midi } from '@tonejs/midi';
 import { CheckCircle2, CloudUpload, FileAudio, FileMusic, Loader2, Music2, ShieldCheck, Trash2, Wand2 } from 'lucide-react';
 import { cancelSingingJob, createSingingJob, deleteVoiceEnrollment, downloadSingingVocal, enrollVoice, getSingingCapabilities, getSingingJob, getVoiceEnrollment, type SingingAuth, type SingingCapabilities, type SingingJob, type SingingNote } from '../lib/singingClient';
 import { loadTakeBlob } from '../audio/storage';
+import { normalizePersianText, splitPersianWords } from '../lib/persianText';
 
 interface Props {
   activeTakeId: string | null;
@@ -173,7 +174,7 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
     if (notes.length < 2 || notes.some(note => !note.lyric.trim())) return setError('برای هر نت، هجا یا واژه متناظر وارد کن.');
     setJobBusy(true); setError('');
     try {
-      const created = await createSingingJob(auth, { enrollmentId: enrollment.enrollmentId, lyrics: lyrics.trim(), melody: { notes, tempo, meter } });
+      const created = await createSingingJob(auth, { enrollmentId: enrollment.enrollmentId, lyrics: normalizePersianText(lyrics), melody: { notes, tempo, meter } });
       setJob(created);
       setAudioUrl(old => { if (old) URL.revokeObjectURL(old); return ''; });
     } catch (e) { setError(e instanceof Error ? e.message : 'ساخت درخواست آواز انجام نشد.'); }
