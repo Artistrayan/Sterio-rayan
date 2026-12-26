@@ -84,6 +84,11 @@ async function callGpu(config, path, method, ownerId, body, contentType) {
   }
   return json(payload, response.status);
 }
+export function isValidAudioContentLength(length, maxBytes) {
+  if (typeof length !== "string" || !/^\\d+$/.test(length)) return false;
+  const size = Number(length);
+  return Number.isSafeInteger(size) && size > 0 && size <= maxBytes;
+}
 function safeId(value) {
   return typeof value === "string" && /^[A-Za-z0-9_-]{8,100}$/.test(value);
 }
