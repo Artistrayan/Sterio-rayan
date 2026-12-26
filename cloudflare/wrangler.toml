@@ -8,6 +8,6 @@ enabled = true
 
 # Configure these as encrypted Worker secrets, never as plain-text vars:
 # GEMINI_API_KEY
-# FIREBASE_PROJECT_ID
+# SINGING_PERSONAL_ACCESS_TOKEN
 # SINGING_GPU_URL
 # SINGING_GPU_SERVICE_TOKEN
