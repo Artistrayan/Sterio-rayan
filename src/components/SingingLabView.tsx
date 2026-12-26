@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Midi } from '@tonejs/midi';
 import { CheckCircle2, CloudUpload, FileAudio, FileMusic, Loader2, Music2, ShieldCheck, Trash2, Wand2 } from 'lucide-react';
-import { cancelSingingJob, createSingingJob, deleteVoiceEnrollment, downloadSingingVocal, enrollVoice, getSingingJob, getVoiceEnrollment, type SingingAuth, type SingingJob, type SingingNote } from '../lib/singingClient';
+import { cancelSingingJob, createSingingJob, deleteVoiceEnrollment, downloadSingingVocal, enrollVoice, getSingingCapabilities, getSingingJob, getVoiceEnrollment, type SingingAuth, type SingingCapabilities, type SingingJob, type SingingNote } from '../lib/singingClient';
 import { loadTakeBlob } from '../audio/storage';
 
 interface Props {
@@ -18,6 +18,8 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
   const [lyrics, setLyrics] = useState(initialLyrics);
   const [personalToken, setPersonalToken] = useState(() => sessionStorage.getItem('rayan_singing_personal_token_v1') || '');
   const [tokenDraft, setTokenDraft] = useState(() => sessionStorage.getItem('rayan_singing_personal_token_v1') || '');
+  const [capabilities, setCapabilities] = useState<SingingCapabilities | null>(null);
+  const [capabilitiesBusy, setCapabilitiesBusy] = useState(false);
   const [sample, setSample] = useState<Blob | null>(null);
   const [sampleName, setSampleName] = useState('');
   const [consent, setConsent] = useState(false);
@@ -38,6 +40,18 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
   const personalStorageKey = 'rayan_singing_enrollment_v1_personal';
 
   useEffect(() => { setLyrics(initialLyrics); }, [initialLyrics]);
+  useEffect(() => {
+    if (!personalToken) { setCapabilities(null); return; }
+    let active = true;
+    setCapabilitiesBusy(true);
+    getSingingCapabilities(auth).then(value => {
+      if (active) setCapabilities(value);
+    }).catch(e => {
+      if (active) setError(e instanceof Error ? e.message : 'بررسی وضعیت موتور آواز ناموفق بود.');
+    }).finally(() => { if (active) setCapabilitiesBusy(false); });
+    return () => { active = false; };
+  }, [auth, personalToken]);
+
   useEffect(() => {
     if (!personalToken) { setEnrollment(null); return; }
     let active = true;
@@ -185,6 +199,11 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
     <header className="space-y-2">
       <div className="flex items-center gap-2 text-[#E8A33D]"><Music2 size={22}/><h1 className="text-lg font-bold text-[#F2F3F5]">آزمایشگاه آواز با صدای خودم</h1></div>
       <p className="text-sm text-[#A4AAB6]">دسترسی: خصوصی · خروجی این مسیر فقط صدای خواننده است؛ بدون ساز و موسیقی.</p>
+      <div className="rounded-lg border border-white/10 bg-[#0E0F12] p-3 text-xs leading-6">
+        <div className="flex items-center justify-between gap-2"><span className="font-semibold text-[#D8DCE4]">وضعیت زیرساخت آواز</span><span className={capabilities?.inferenceReady ? 'text-[#34B87E]' : 'text-[#E8A33D]'}>{capabilitiesBusy ? 'در حال بررسی' : capabilities?.inferenceReady ? 'آماده' : 'در حال آماده‌سازی'}</span></div>
+        <p className="text-[#A4AAB6]">{capabilities?.message || 'وضعیت سرویس بررسی نشده است.'}</p>
+        <p className="text-[#A4AAB6]">پشتیبانی فارسی: {capabilities?.language.status === 'verified' ? 'تأییدشده' : 'هنوز تأیید نشده'} · مدل: {capabilities?.model.id || 'متصل نشده'}</p>
+      </div>
     </header>
 
     <section className={panel}>
@@ -193,7 +212,7 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
       <input type="file" accept="audio/*" onChange={e => { const file=e.target.files?.[0]; if(file){setSample(file);setSampleName(file.name);setEnrollment(null);} }} className="block w-full text-xs text-[#A4AAB6] file:ml-3 file:rounded-lg file:border-0 file:bg-[#292D36] file:px-3 file:py-2 file:text-[#F2F3F5]"/>
       {sampleName && <p className="text-xs text-[#D8DCE4]">نمونه انتخاب‌شده: {sampleName} {loadingTake ? '· در حال بارگذاری…' : ''}</p>}
       <label className="flex items-start gap-2 text-xs leading-6 text-[#D8DCE4]"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)} className="mt-1 accent-[#E8A33D]"/><span>تأیید می‌کنم این نمونه صدای خودم است یا اجازه صریح صاحب صدا را دارم و با پردازش ابری آن برای ساخت صدای آواز موافقم.</span></label>
-      <button onClick={handleEnroll} disabled={enrollmentBusy || !sample || !consent} className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#E8A33D] px-4 py-3 text-sm font-semibold text-[#0E0F12] disabled:opacity-40">{enrollmentBusy ? <Loader2 className="animate-spin" size={17}/> : <CloudUpload size={17}/>}ثبت پروفایل صوتی</button>
+      <button onClick={handleEnroll} disabled={enrollmentBusy || !sample || !consent || !capabilities?.providerConfigured} className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#E8A33D] px-4 py-3 text-sm font-semibold text-[#0E0F12] disabled:opacity-40">{enrollmentBusy ? <Loader2 className="animate-spin" size={17}/> : <CloudUpload size={17}/>}ثبت پروفایل صوتی</button>
       {enrollment && <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-white/10 bg-[#0E0F12] p-3 text-xs">
         <span className="flex items-center gap-2">{enrollment.status === 'ready' ? <CheckCircle2 className="text-[#34B87E]" size={16}/> : <Loader2 className="animate-spin text-[#E8A33D]" size={16}/>}وضعیت پروفایل: {enrollment.status}</span>
         <button onClick={handleDeleteEnrollment} disabled={enrollmentBusy} className="flex items-center gap-1 text-[#F4A6A6]"><Trash2 size={14}/>حذف پروفایل</button>
@@ -220,7 +239,7 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
         </div>
       </div>}
       <p className="text-[11px] leading-5 text-[#A4AAB6]">این نسخه ملودی را از فایل MIDI واقعی می‌خواند و نت‌ها را به هجاها وصل می‌کند؛ ملودی ساختگی یا پیش‌فرض به درخواست اضافه نمی‌شود.</p>
-      <button onClick={handleCreate} disabled={jobBusy || !enrollment || enrollment.status !== 'ready' || notes.length < 2} className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#E8A33D] px-4 py-3 text-sm font-semibold text-[#0E0F12] disabled:opacity-40">{jobBusy ? <Loader2 className="animate-spin" size={17}/> : <Wand2 size={17}/>}ساخت آواز با صدای من</button>
+      <button onClick={handleCreate} disabled={jobBusy || !capabilities?.inferenceReady || !enrollment || enrollment.status !== 'ready' || notes.length < 2} className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#E8A33D] px-4 py-3 text-sm font-semibold text-[#0E0F12] disabled:opacity-40">{jobBusy ? <Loader2 className="animate-spin" size={17}/> : <Wand2 size={17}/>}ساخت آواز با صدای من</button>
     </section>
 
     {job && <section className={panel}>
