@@ -25,6 +25,8 @@
     background-color: #0e0f12;
     color: #f2f3f5;
     overflow-x: hidden;
+    overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
   }
 
   button,
@@ -33,12 +35,21 @@
   input,
   textarea {
     font-family: inherit;
+    touch-action: manipulation;
   }
 
   :focus-visible {
     outline: 2px solid #e8a33d;
     outline-offset: 2px;
   }
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 .tabular-nums {
@@ -49,7 +60,7 @@
 input[type="range"].studio-slider {
   -webkit-appearance: none;
   appearance: none;
-  height: 4px;
+  height: 6px;
   border-radius: 9999px;
   background: rgba(255, 255, 255, 0.12);
   cursor: pointer;
@@ -58,8 +69,8 @@ input[type="range"].studio-slider {
 input[type="range"].studio-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 14px;
-  height: 14px;
+  width: 18px;
+  height: 18px;
   border-radius: 9999px;
   background: #e8a33d;
   border: 2px solid #0e0f12;
@@ -68,7 +79,7 @@ input[type="range"].studio-slider::-webkit-slider-thumb {
 }
 
 input[type="range"].studio-slider::-webkit-slider-thumb:hover {
-  transform: scale(1.15);
+  transform: scale(1.12);
 }
 
 input[type="range"].studio-slider::-moz-range-thumb {

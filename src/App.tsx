@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { TopBar } from './components/TopBar';
 import { TransportBar } from './components/TransportBar';
+import { OfflineBanner } from './components/OfflineBanner';
 import { StudioRecordView } from './components/StudioRecordView';
 import { LyricsView } from './components/LyricsView';
 import { MusicView } from './components/MusicView';
@@ -64,7 +65,17 @@ function getAudioContext(): AudioContext {
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<StudioTab>('record');
+  const [activeTab, setActiveTab] = useState<StudioTab>(() => {
+    try {
+      const t = new URLSearchParams(window.location.search).get('tab');
+      if (t === 'record' || t === 'lyrics' || t === 'music' || t === 'vocal' || t === 'master') {
+        return t;
+      }
+    } catch {
+      // ignore
+    }
+    return 'record';
+  });
   const [songTitle, setSongTitle] = useState<string>(() => {
     try {
       return localStorage.getItem('avazsaz_title_v1') || LYRIC_PRESETS[0].title;
@@ -1071,7 +1082,7 @@ export default function App() {
   const playbackProgress = totalDuration > 0 ? Math.min(1, currentTime / totalDuration) : 0;
 
   return (
-    <div className="min-h-screen bg-[#0E0F12] text-[#F2F3F5] pb-24">
+    <div className="min-h-screen bg-[#0E0F12] text-[#F2F3F5] pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))]">
       <TopBar
         activeTab={activeTab}
         onChangeTab={setActiveTab}
@@ -1182,6 +1193,8 @@ export default function App() {
           />
         )}
       </main>
+
+      <OfflineBanner />
 
       <TransportBar
         isRecording={isRecording}

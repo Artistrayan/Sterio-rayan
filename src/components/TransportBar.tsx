@@ -73,8 +73,8 @@ export function TransportBar({
   };
 
   return (
-    <footer className="fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.08] bg-[#15171C]/95 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-3 px-4 sm:gap-6 sm:px-6">
+    <footer className="fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.08] bg-[#15171C]/95 backdrop-blur-md pb-safe">
+      <div className="mx-auto flex h-[60px] max-w-[1440px] items-center justify-between gap-2 px-3 sm:h-16 sm:gap-6 sm:px-6">
         {/* Transport Controls */}
         <div className="flex items-center gap-2 shrink-0">
           <button
