@@ -126,7 +126,6 @@ export default function App() {
   // Transport & Live Audio States
   const [isRecording, setIsRecording] = useState(false);
   const [recordWithBacking, setRecordWithBacking] = useState(false);
-  const [playWithBacking, setPlayWithBacking] = useState(false);
   const [isTestingMic, setIsTestingMic] = useState(false);
   const [isCountingIn, setIsCountingIn] = useState(false);
   const [countInValue, setCountInValue] = useState(3);
@@ -640,7 +639,6 @@ export default function App() {
       loopEnabled,
       mastering,
       mixer,
-      playWithBacking,
       rawBypass,
       stopPlayback,
       totalDuration,
