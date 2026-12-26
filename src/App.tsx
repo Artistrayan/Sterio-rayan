@@ -124,6 +124,7 @@ export default function App() {
 
   // Transport & Live Audio States
   const [isRecording, setIsRecording] = useState(false);
+  const [recordWithBacking, setRecordWithBacking] = useState(false);
   const [isTestingMic, setIsTestingMic] = useState(false);
   const [isCountingIn, setIsCountingIn] = useState(false);
   const [countInValue, setCountInValue] = useState(3);
@@ -759,8 +760,8 @@ export default function App() {
     const stream = micStreamRef.current;
     if (!stream) return;
 
-    // Also play backing track softly alongside recording
-    if (arrangement.sourceMode === 'upload' && backingBuffer) {
+    // Backing playback is opt-in. Default recording captures a clean vocal take.
+    if (recordWithBacking && arrangement.sourceMode === 'upload' && backingBuffer) {
       const bSrc = ctx.createBufferSource();
       bSrc.buffer = backingBuffer;
       const g = ctx.createGain();
@@ -769,7 +770,7 @@ export default function App() {
       g.connect(ctx.destination);
       bSrc.start(ctx.currentTime, Math.max(0, arrangement.uploadStartOffset));
       playNodesRef.current.backingSrc = bSrc;
-    } else {
+    } else if (recordWithBacking) {
       const stepSec = 60 / Math.max(50, arrangement.bpm) / 4;
       const g = ctx.createGain();
       g.gain.value = mixer.musicGain * 0.52;
@@ -844,6 +845,7 @@ export default function App() {
     isTestingMic,
     liveMonitorEnabled,
     mixer.musicGain,
+    recordWithBacking,
     songTitle,
     startMicPipeline,
     stopMicPipeline,
@@ -1159,6 +1161,8 @@ export default function App() {
             takes={takes}
             activeTakeId={activeTakeId}
             activeTakeBuffer={activeTakeBuffer}
+            recordWithBacking={recordWithBacking}
+            onToggleRecordWithBacking={() => setRecordWithBacking((value) => !value)}
             onToggleRecord={handleToggleRecord}
             onToggleTestMic={handleToggleTestMic}
             onToggleLiveMonitor={handleToggleLiveMonitor}
