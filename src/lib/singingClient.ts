@@ -51,7 +51,8 @@ async function authorizedFetch(auth: SingingAuth, path: string, init: RequestIni
   }
   return response;
 }
-export async function enrollVoice(auth: SingingAuth, audio: Blob): Promise<SingingEnrollment> {
+export async function enrollVoice(auth: SingingAuth, audio: Blob, consent: boolean): Promise<SingingEnrollment> {
+  if (consent !== true) throw new Error("برای ثبت صدای شخصی، رضایت صریح لازم است.");
   if (!audio.size || audio.size > 15 * 1024 * 1024) throw new Error("نمونه صدا باید حداکثر ۱۵ مگابایت باشد.");
   const form = new FormData();
   const ext = audio.type.includes("wav") ? "wav" : audio.type.includes("mpeg") ? "mp3" : audio.type.includes("ogg") ? "ogg" : "webm";
