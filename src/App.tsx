@@ -1210,7 +1210,9 @@ export default function App() {
             onToggleLiveMonitor={handleToggleLiveMonitor}
             onSelectProfile={handleSelectProfile}
             onUpdate={handleUpdateVocalSettings}
-          />
+          
+            musicalKey={arrangement.key}
+            scale={arrangement.scale}/>
         )}
 
         {activeTab === 'master' && (
