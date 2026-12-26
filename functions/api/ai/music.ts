@@ -1,20 +1,20 @@
 import { optionsResponse, runGemini, text, boundedNumber, type AiEnv } from "../../_shared/gemini";
 
 const schema = {
-  type: "OBJECT",
+  type: "object",
   properties: {
-    name: { type: "STRING" },
-    bpm: { type: "INTEGER" },
-    key: { type: "STRING" },
-    scale: { type: "STRING" },
-    meter: { type: "STRING", enum: ["4/4", "6/8"] },
-    chordDegrees: { type: "ARRAY", items: { type: "INTEGER" }, minItems: 4, maxItems: 4 },
-    kick: { type: "ARRAY", items: { type: "INTEGER" }, minItems: 16, maxItems: 16 },
-    snare: { type: "ARRAY", items: { type: "INTEGER" }, minItems: 16, maxItems: 16 },
-    hihat: { type: "ARRAY", items: { type: "INTEGER" }, minItems: 16, maxItems: 16 },
-    perc: { type: "ARRAY", items: { type: "INTEGER" }, minItems: 16, maxItems: 16 },
-    arrangementNotes: { type: "STRING" },
-    vocalStyleHint: { type: "STRING" },
+    name: { type: "string" },
+    bpm: { type: "integer" },
+    key: { type: "string" },
+    scale: { type: "string" },
+    meter: { type: "string", enum: ["4/4", "6/8"] },
+    chordDegrees: { type: "array", items: { type: "integer" }, minItems: 4, maxItems: 4 },
+    kick: { type: "array", items: { type: "integer" }, minItems: 16, maxItems: 16 },
+    snare: { type: "array", items: { type: "integer" }, minItems: 16, maxItems: 16 },
+    hihat: { type: "array", items: { type: "integer" }, minItems: 16, maxItems: 16 },
+    perc: { type: "array", items: { type: "integer" }, minItems: 16, maxItems: 16 },
+    arrangementNotes: { type: "string" },
+    vocalStyleHint: { type: "string" },
   },
   required: ["name", "bpm", "key", "scale", "meter", "chordDegrees", "kick", "snare", "hihat", "perc", "arrangementNotes"],
 };
