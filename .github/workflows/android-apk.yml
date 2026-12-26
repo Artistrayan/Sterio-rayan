@@ -37,15 +37,15 @@ jobs:
       ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
     steps:
       - name: Checkout source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 24
 
       - name: Set up Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
@@ -94,8 +94,8 @@ jobs:
               raise SystemExit("Capacitor did not generate android/app/build.gradle")
           source = gradle.read_text()
           for pattern, replacement, label in [
-              (r'versionCode\\s+\\d+', f'versionCode {os.environ["APP_VERSION_CODE"]}', "versionCode"),
-              (r'versionName\\s+["\\'][^"\\']+["\\']', f'versionName "{os.environ["APP_VERSION_NAME"]}"', "versionName"),
+              (r'versionCode\s+\d+', f'versionCode {os.environ["APP_VERSION_CODE"]}', "versionCode"),
+              (r'versionName\s+["\'][^"\']+["\']', f'versionName "{os.environ["APP_VERSION_NAME"]}"', "versionName"),
           ]:
               source, count = re.subn(pattern, replacement, source, count=1)
               if count != 1:
@@ -129,7 +129,7 @@ jobs:
           if "signingConfigs {" not in source:
               source = source.replace("    buildTypes {", "    signingConfigs {\\n" + signing_block + "    }\\n\\n    buildTypes {", 1)
           if "signingConfig signingConfigs.release" not in source:
-              source, count = re.subn(r'(buildTypes\\s*\\{[\\s\\S]*?release\\s*\\{)', r'\\1\\n            signingConfig signingConfigs.release', source, count=1)
+              source, count = re.subn(r'(buildTypes\s*\{[\s\S]*?release\s*\{)', r'\1\n            signingConfig signingConfigs.release', source, count=1)
               if count != 1:
                   raise SystemExit("Could not attach persistent release signing config")
           gradle.write_text(source)
@@ -187,7 +187,7 @@ jobs:
           "$APKSIGNER" verify --print-certs "$APK_PATH"
 
       - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.android-config.outputs.artifact_name }}
           path: ${{ steps.android-config.outputs.apk_path }}
