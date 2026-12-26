@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { aiRequest } from '../lib/aiClient';
 import { Loader2, Music2, Sparkles, Trash2, Upload, Volume2, VolumeX } from 'lucide-react';
 import type {
   MusicalKey,
@@ -63,7 +64,7 @@ export function MusicView({
     setError(null);
     setIsLoading(true);
     try {
-      const res = await fetch('/api/ai/music', {
+      const res = await aiRequest('/api/ai/music', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
