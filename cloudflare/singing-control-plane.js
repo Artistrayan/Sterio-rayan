@@ -116,7 +116,7 @@ async function callGpuAudio(config, path, ownerId) {
   });
   const maxBytes = 80 * 1024 * 1024;
   const length = response.headers.get("Content-Length");
-  if (length && (!/^\d+$/.test(length) || Number(length) > maxBytes)) {
+  if (length && !isValidAudioContentLength(length, maxBytes)) {
     await response.body?.cancel();
     return json({ error: "فایل خروجی از سقف حجم مجاز بیشتر است.", code: "AUDIO_TOO_LARGE" }, 413);
   }
