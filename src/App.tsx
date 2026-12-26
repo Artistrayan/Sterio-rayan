@@ -1190,8 +1190,6 @@ export default function App() {
             activeTakeBuffer={activeTakeBuffer}
             recordWithBacking={recordWithBacking}
             onToggleRecordWithBacking={() => setRecordWithBacking((value) => !value)}
-            playWithBacking={playWithBacking}
-            onTogglePlayWithBacking={() => setPlayWithBacking((value) => !value)}
             onToggleRecord={handleToggleRecord}
             onToggleTestMic={handleToggleTestMic}
             onToggleLiveMonitor={handleToggleLiveMonitor}
