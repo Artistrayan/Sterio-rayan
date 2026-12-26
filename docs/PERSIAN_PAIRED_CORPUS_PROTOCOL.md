@@ -8,17 +8,19 @@ This is the data contract for the Persian speech-to-singing research pipeline. I
 
 Each training unit is one spoken take and one sung take by the same consenting speaker, using the exact same normalized Persian text. A speech-only voice sample may condition speaker identity, but it does not provide the paired acoustic evidence needed to learn singing duration, F0, vibrato, sustained vowels, and phrase timing.
 
-Required fields:
+Required fields for an accepted training pair:
 - `pair_id`: cryptographically random UUID, not derived from user identity.
-- `speaker_id`: opaque owner-scoped identifier; never an email, account ID, or device ID.
+- `speaker_id`: opaque owner-scoped identifier; never an email, account ID, or device ID. A local capture manifest may use a temporary random speaker label, but production ingestion must replace it with a stable owner-scoped pseudonymous ID.
 - `language`: fixed to `fa-IR` for this corpus.
 - `text_original` and `text_normalized`: retain both forms for auditability.
-- `speech_audio` and `singing_audio`: separate dry mono audio assets.
-- `sample_rate_hz`, `channels`, `codec`, `duration_ms`, and measured peak/RMS.
+- Separate `speech_audio` and `singing_audio` references to dry vocal assets.
+- For each asset: `sample_rate_hz`, `channels`, `codec`, `duration_ms`, and measured peak/RMS.
 - `consent_version`, `consented_at`, `purpose`, and `retention_expires_at`.
 - `alignment_status`: pending, reviewed, accepted, rejected.
 - `annotation_version`: versioned phone inventory and alignment toolchain.
 - `rights_basis`: self-recorded or explicit documented permission.
+
+The current downloadable browser manifest is an intake-side draft, not an accepted training record. It contains separate recording metadata, a temporary random `speaker_id`, consent timestamp/version, and `processing.upload = not_performed` / `processing.training = not_performed`. It does not yet include a retention deadline or server-owned speaker identity. Do not treat it as eligible for training until ingestion validates and enriches those fields.
 
 ## Recording protocol
 
