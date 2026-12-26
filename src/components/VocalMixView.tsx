@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Headphones, Loader2, Sparkles, Users } from 'lucide-react';
 import type {
   AcousticStats,
+  VoiceIdentityProfile,
   AiVocalCoachResult,
   HarmonyMode,
   ReverbType,
@@ -10,11 +11,13 @@ import type {
 } from '../types/studio';
 import { VOICE_PROFILE_PRESETS } from '../data/presets';
 import { EqCurveCanvas } from './VisualizerCanvases';
+import { loadVoiceIdentityProfile, saveVoiceIdentityProfile } from '../audio/storage';
 
 interface VocalMixViewProps {
   settings: VocalSettings;
   genre: string;
   acousticStats: AcousticStats | null;
+  activeTakeBuffer: AudioBuffer | null;
   liveMonitorEnabled: boolean;
   onToggleLiveMonitor: () => void;
   onSelectProfile: (id: VoiceProfileId) => void;
@@ -43,6 +46,7 @@ export function VocalMixView({
   settings,
   genre,
   acousticStats,
+  activeTakeBuffer,
   liveMonitorEnabled,
   onToggleLiveMonitor,
   onSelectProfile,
@@ -55,6 +59,28 @@ export function VocalMixView({
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [coachResult, setCoachResult] = useState<AiVocalCoachResult | null>(null);
+  const [voiceIdentity, setVoiceIdentity] = useState<VoiceIdentityProfile | null>(() => loadVoiceIdentityProfile());
+  const [identityMessage, setIdentityMessage] = useState<string | null>(null);
+
+  const handleSaveVoiceIdentity = () => {
+    if (!activeTakeBuffer || !acousticStats) {
+      setIdentityMessage('ابتدا یک برداشت صوتی واضح ضبط و انتخاب کن.');
+      return;
+    }
+    const profile: VoiceIdentityProfile = {
+      version: 1,
+      createdAt: Date.now(),
+      sourceDuration: activeTakeBuffer.duration,
+      sampleRate: activeTakeBuffer.sampleRate,
+      stats: { ...acousticStats },
+    };
+    if (!saveVoiceIdentityProfile(profile)) {
+      setIdentityMessage('ذخیره پروفایل در حافظه مرورگر انجام نشد؛ فضای ذخیره‌سازی را بررسی کن.');
+      return;
+    }
+    setVoiceIdentity(profile);
+    setIdentityMessage('پروفایل آکوستیکی صدای تو روی همین دستگاه ذخیره شد.');
+  };
 
   const handleAiCoach = () => {
     setError(null);
@@ -67,7 +93,7 @@ export function VocalMixView({
         desiredGender === 'choir' ? profile.id === 'duet_harmony' :
         profile.id === 'natural_studio'
       ) ?? VOICE_PROFILE_PRESETS[0];
-      const stats = acousticStats;
+      const stats = acousticStats ?? voiceIdentity?.stats ?? null;
       const patch: Partial<VocalSettings> = { ...base.patch };
       if (stats) {
         if (stats.mudRatio > 0.34) patch.eqMud = Math.min(-1.5, (patch.eqMud ?? -2) - 1.2);
@@ -110,6 +136,35 @@ export function VocalMixView({
 
   return (
     <div className="space-y-6">
+      <section className="rounded-xl border border-[#E8A33D]/25 bg-[#15171C] p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-[#F2F3F5]">پروفایل آکوستیکی صدای من</h2>
+            <p className="mt-1 text-xs leading-5 text-[#A4AAB6]">
+              ویژگی‌های اندازه‌گیری‌شده از صدای ضبط‌شده برای تنظیم شخصی EQ، کمپرسور و کوک ذخیره می‌شود.
+            </p>
+          </div>
+          <button type="button" onClick={handleSaveVoiceIdentity} disabled={!activeTakeBuffer || !acousticStats}
+            className="rounded-lg bg-[#E8A33D] px-4 py-2 text-xs font-semibold text-[#0E0F12] disabled:opacity-40">
+            {voiceIdentity ? 'به‌روزرسانی پروفایل من' : 'ثبت صدای من'}
+          </button>
+        </div>
+        {voiceIdentity ? (
+          <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+            <div className="rounded-lg bg-[#0E0F12] p-3"><div className="text-[#6F7685]">نت غالب</div><div className="mt-1 text-[#F2F3F5]">{voiceIdentity.stats.detectedNote ?? 'نامشخص'}</div></div>
+            <div className="rounded-lg bg-[#0E0F12] p-3"><div className="text-[#6F7685]">RMS</div><div className="mt-1 text-[#F2F3F5]" dir="ltr">{voiceIdentity.stats.rmsDb.toFixed(1)} dB</div></div>
+            <div className="rounded-lg bg-[#0E0F12] p-3"><div className="text-[#6F7685]">دامنه بم/روشنایی</div><div className="mt-1 text-[#F2F3F5]">{Math.round(voiceIdentity.stats.mudRatio*100)}% / {Math.round(voiceIdentity.stats.brightnessRatio*100)}%</div></div>
+            <div className="rounded-lg bg-[#0E0F12] p-3"><div className="text-[#6F7685]">مدت نمونه</div><div className="mt-1 text-[#F2F3F5]">{voiceIdentity.sourceDuration.toFixed(1)} ثانیه</div></div>
+          </div>
+        ) : (
+          <p className="text-xs text-[#6F7685]">هنوز پروفایلی ثبت نشده است. یک نمونه واضح ضبط کن و اینجا ثبتش کن.</p>
+        )}
+        <p className="text-[11px] leading-5 text-[#6F7685]">
+          شفاف‌سازی: فعلاً فقط مشخصات عددی صدا روی همین دستگاه ذخیره می‌شود؛ فایل صوتی آپلود نمی‌شود و این مرحله هنوز آموزش مدل تقلید صدا یا تولید آواز از متن نیست.
+        </p>
+        {identityMessage && <p role="status" className="text-xs text-[#E8A33D]">{identityMessage}</p>}
+      </section>
+
       {/* Top Row: AI Vocal Engineer + Quick Live Preview Banner */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <section className="rounded-xl border border-white/[0.08] bg-[#15171C] p-5 space-y-4 lg:col-span-7">
