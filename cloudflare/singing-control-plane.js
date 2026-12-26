@@ -87,6 +87,32 @@ async function callGpu(config, path, method, ownerId, body, contentType) {
 function safeId(value) {
   return typeof value === "string" && /^[A-Za-z0-9_-]{8,100}$/.test(value);
 }
+async function callGpuAudio(config, path, ownerId) {
+  const response = await fetch(`${config.base}${path}`, {
+    method: "GET",
+    headers: { Authorization: `Bearer ${config.secret}`, "X-Rayan-Owner-Id": ownerId, Accept: "audio/wav" },
+    signal: AbortSignal.timeout(60000),
+  });
+  if (!response.ok) {
+    const text = await response.text();
+    let payload = {};
+    try { payload = text ? JSON.parse(text) : {}; } catch {}
+    return json({ error: typeof payload.error === "string" ? payload.error.slice(0, 400) : "فایل صوتی آماده نیست.", code: payload.code || "AUDIO_NOT_READY" }, response.status === 404 ? 404 : response.status >= 500 ? 502 : 409);
+  }
+  const type = (response.headers.get("Content-Type") || "").split(";")[0].toLowerCase();
+  if (type !== "audio/wav" && type !== "audio/x-wav" && type !== "application/octet-stream") {
+    return json({ error: "سرویس پردازش فایل WAV معتبر برنگرداند.", code: "INVALID_AUDIO_OUTPUT" }, 502);
+  }
+  const headers = new Headers({
+    "Content-Type": "audio/wav",
+    "Content-Disposition": 'attachment; filename="rayan-vocal.wav"',
+    "Cache-Control": "private, no-store",
+    "X-Content-Type-Options": "nosniff",
+  });
+  const length = response.headers.get("Content-Length");
+  if (length && Number(length) <= 80 * 1024 * 1024) headers.set("Content-Length", length);
+  return new Response(response.body, { status: 200, headers });
+}
 export async function handleSingingRequest(request, env, url) {
   const path = url.pathname;
   if (!path.startsWith("/api/v1/voice/") && !path.startsWith("/api/v1/singing/")) return null;
@@ -146,7 +172,7 @@ export async function handleSingingRequest(request, env, url) {
   const jobMatch = path.match(/^\/api\/v1\/singing\/jobs\/([^/]+)(?:\/(audio))?$/);
   if (jobMatch && safeId(jobMatch[1])) {
     if (jobMatch[2] === "audio" && request.method === "GET") {
-      return callGpu(config, `/v1/singing/jobs/${encodeURIComponent(jobMatch[1])}/audio`, "GET", auth.uid);
+      return callGpuAudio(config, `/v1/singing/jobs/${encodeURIComponent(jobMatch[1])}/audio`, auth.uid);
     }
     if (!jobMatch[2] && ["GET", "DELETE"].includes(request.method)) {
       return callGpu(config, `/v1/singing/jobs/${encodeURIComponent(jobMatch[1])}`, request.method, auth.uid);
