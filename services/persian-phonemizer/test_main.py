@@ -1,5 +1,3 @@
-import os
-
 import pytest
 from fastapi.testclient import TestClient
 
@@ -17,7 +15,7 @@ def test_health_reports_real_espeak_ng_engine(client: TestClient) -> None:
     assert response.status_code == 200
     payload = response.json()
     assert payload["status"] == "ok"
-    assert "eSpeak NG" not in payload["engine"] or "espeak-ng" in payload["engine"].lower()
+    assert "eSpeak NG" in payload["engine"]
 
 
 def test_persian_text_returns_word_level_ipa_and_review_status(client: TestClient) -> None:
