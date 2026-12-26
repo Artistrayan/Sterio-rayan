@@ -89,3 +89,17 @@ export async function downloadSingingVocal(auth: SingingAuth, jobId: string): Pr
   if (!blob.size || blob.type !== "audio/wav") throw new Error("فایل خروجی WAV معتبر نیست.");
   return blob;
 }
+
+export interface SingingCapabilities {
+  service: string;
+  access: "private";
+  providerConfigured: boolean;
+  inferenceReady: boolean;
+  language: { code: "fa"; status: "not_verified" | "verified" };
+  model: { id: string | null; status: "not_connected" | "ready" };
+  output: { format: "wav"; stems: string[]; accompaniment: false };
+  message: string;
+}
+export async function getSingingCapabilities(auth: SingingAuth): Promise<SingingCapabilities> {
+  return (await authorizedFetch(auth, "/api/v1/singing/capabilities")).json() as Promise<SingingCapabilities>;
+}
