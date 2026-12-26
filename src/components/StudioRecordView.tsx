@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { aiRequest } from '../lib/aiClient';
+import { audioBufferToWavBase64 } from '../audio/wavEncoder';
 import {
   Headphones,
   Mic,
@@ -18,6 +20,7 @@ import type {
   VocalSettings,
   VocalTakeMeta,
   VoiceProfileId,
+  AiSongDraft,
 } from '../types/studio';
 import { VOICE_PROFILE_PRESETS } from '../data/presets';
 import {
@@ -64,6 +67,7 @@ interface StudioRecordViewProps {
   onToggleStarTake: (id: string) => void;
   onSeek: (ratio: number) => void;
   onGoToTab: (tab: 'lyrics' | 'music' | 'vocal' | 'master') => void;
+  onApplySongDraft: (draft: AiSongDraft) => void;
 }
 
 const QUICK_HARMONY: { id: HarmonyMode; label: string }[] = [
@@ -107,12 +111,97 @@ export function StudioRecordView({
   onToggleStarTake,
   onSeek,
   onGoToTab,
+  onApplySongDraft,
 }: StudioRecordViewProps) {
   const [fontSize, setFontSize] = useState<'md' | 'lg' | 'xl'>('lg');
   const [autoScroll, setAutoScroll] = useState(true);
   const [scrollSpeed, setScrollSpeed] = useState(28);
   const [imgFailed, setImgFailed] = useState(false);
+  const [songifyLoading, setSongifyLoading] = useState(false);
+  const [songAudioLoading, setSongAudioLoading] = useState(false);
+  const [songifyError, setSongifyError] = useState<string | null>(null);
+  const [songDraft, setSongDraft] = useState<AiSongDraft | null>(null);
+  const [songAudioUrl, setSongAudioUrl] = useState<string | null>(null);
   const prompterRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (songAudioUrl) URL.revokeObjectURL(songAudioUrl);
+    };
+  }, [songAudioUrl]);
+
+  const handleVoiceToSong = async () => {
+    if (!activeTakeBuffer) {
+      setSongifyError('ابتدا یک برداشت صوتی ضبط یا انتخاب کن.');
+      return;
+    }
+    setSongifyError(null);
+    setSongifyLoading(true);
+    setSongDraft(null);
+    setSongAudioUrl(null);
+    try {
+      const audioBase64 = audioBufferToWavBase64(activeTakeBuffer, 60);
+      const response = await aiRequest('/api/ai/songify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          audioBase64,
+          mimeType: 'audio/wav',
+          titleHint: songTitle,
+          currentLyrics: lyrics,
+          preferredKey: musicalKey,
+          preferredScale: scale,
+          preferredBpm: bpm,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data?.error || 'تحلیل و تبدیل خوانش به ترانه ناموفق بود.');
+      const draft = data as AiSongDraft;
+      if (!draft.transcript?.trim() || !draft.lyrics?.trim()) {
+        throw new Error('هوش مصنوعی نتوانست متن قابل‌استفاده‌ای از ضبط استخراج کند. ضبط واضح‌تری انجام بده.');
+      }
+      setSongDraft(draft);
+      onApplySongDraft(draft);
+    } catch (error) {
+      setSongifyError(error instanceof Error ? error.message : 'ارتباط با سرویس هوش مصنوعی برقرار نشد.');
+    } finally {
+      setSongifyLoading(false);
+    }
+  };
+
+  const handleGenerateFullSong = async () => {
+    if (!songDraft) return;
+    setSongifyError(null);
+    setSongAudioLoading(true);
+    try {
+      const response = await aiRequest('/api/ai/song-audio', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: songDraft.title,
+          lyrics: songDraft.lyrics,
+          genre: songDraft.genre,
+          mood: songDraft.mood,
+          bpm: songDraft.bpm,
+          key: songDraft.key,
+          scale: songDraft.scale,
+          songPrompt: songDraft.songPrompt,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data?.error || 'ساخت فایل آهنگ ناموفق بود.');
+      if (!data.audioBase64) throw new Error('مدل موسیقی فایل صوتی برنگرداند.');
+      const binary = atob(data.audioBase64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      const blob = new Blob([bytes], { type: data.mimeType || 'audio/mpeg' });
+      setSongAudioUrl(URL.createObjectURL(blob));
+    } catch (error) {
+      setSongifyError(error instanceof Error ? error.message : 'ساخت آهنگ با خطا روبه‌رو شد.');
+    } finally {
+      setSongAudioLoading(false);
+    }
+  };
 
   useEffect(() => {
     if (!autoScroll || (!isRecording && !isPlaying)) return;
@@ -206,6 +295,83 @@ export function StudioRecordView({
             </button>
           </div>
         </div>
+      </section>
+
+      {/* AI spoken-lyric to complete song workflow */}
+      <section className="mb-6 rounded-xl border border-[#E8A33D]/25 bg-gradient-to-br from-[#1A1A1C] to-[#15171C] p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <Wand2 className="h-4 w-4 text-[#E8A33D]" />
+              <h2 className="text-base font-semibold text-[#F2F3F5]">از خوانش ساده تا ترانه کامل</h2>
+            </div>
+            <p className="mt-1 text-xs leading-6 text-[#A4AAB6]">
+              شعر را حتی معمولی بخوان و ضبط کن؛ هوش مصنوعی گفتار را استخراج می‌کند، متن را به ترانه خوش‌وزن تبدیل می‌کند، گام و ریتم پیشنهاد می‌دهد و تنظیمات صدای خودت را اعمال می‌کند.
+            </p>
+          </div>
+          <span className="rounded-full border border-white/10 bg-[#0E0F12] px-3 py-1 text-[11px] text-[#A4AAB6]">
+            {activeTakeBuffer ? `ضبط آماده · ${Math.round(activeTakeBuffer.duration)} ثانیه` : 'منتظر ضبط'}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={handleVoiceToSong}
+            disabled={!activeTakeBuffer || songifyLoading || songAudioLoading}
+            className="flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#E8A33D] px-5 py-2.5 text-sm font-semibold text-[#0E0F12] hover:bg-[#F2B963] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {songifyLoading ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#0E0F12]/30 border-t-[#0E0F12]" /> : <Wand2 className="h-4 w-4" />}
+            {songifyLoading ? 'در حال شنیدن و ساخت ترانه...' : 'تبدیل صدای ضبط‌شده به ترانه'}
+          </button>
+          {songDraft && (
+            <button
+              type="button"
+              onClick={handleGenerateFullSong}
+              disabled={songAudioLoading}
+              className="flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[#34B87E]/40 bg-[#34B87E]/10 px-5 py-2.5 text-sm font-semibold text-[#34B87E] hover:bg-[#34B87E]/20 disabled:opacity-50"
+            >
+              {songAudioLoading ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#34B87E]/30 border-t-[#34B87E]" /> : <Play className="h-4 w-4" />}
+              {songAudioLoading ? 'در حال تولید اجرای خواننده...' : 'ساخت آهنگ کامل با خواننده هوش مصنوعی'}
+            </button>
+          )}
+        </div>
+
+        <p className="text-[11px] leading-5 text-[#6F7685]">
+          در مرحله اول صدای ضبط‌شده خودت حفظ و با Auto-Tune، EQ، کمپرسور و هارمونی پردازش می‌شود. اجرای کامل با خواننده هوش مصنوعی، یک صدای تولیدشده مستقل است و صدای شخصی تو را کپی نمی‌کند.
+        </p>
+
+        {songifyError && (
+          <div role="alert" className="rounded-lg border border-[#E05252]/40 bg-[#E05252]/10 p-3 text-xs leading-5 text-[#F4A6A6]">
+            {songifyError}
+          </div>
+        )}
+
+        {songDraft && (
+          <div className="grid gap-3 border-t border-white/[0.08] pt-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <div className="text-xs font-semibold text-[#34B87E]">متن استخراج‌شده از صدای تو</div>
+              <p className="rounded-lg bg-[#0E0F12] p-3 text-sm leading-7 text-[#D9DDE5]">{songDraft.transcript}</p>
+              <div className="text-xs font-semibold text-[#E8A33D]">ترانه بازنویسی‌شده</div>
+              <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-lg bg-[#0E0F12] p-3 text-sm leading-7 text-[#F2F3F5]">{songDraft.lyrics}</pre>
+            </div>
+            <div className="space-y-3">
+              <div className="rounded-lg bg-[#0E0F12] p-3 text-xs leading-6 text-[#A4AAB6]">
+                <div className="font-semibold text-[#F2F3F5]">{songDraft.title}</div>
+                <div>سبک: {songDraft.genre} · حس: {songDraft.mood}</div>
+                <div dir="ltr" className="text-[#E8A33D]">{songDraft.bpm} BPM · {songDraft.key} {songDraft.scale} · {songDraft.meter}</div>
+                <div className="mt-2">{songDraft.songPrompt}</div>
+              </div>
+              {songAudioUrl && (
+                <div className="rounded-lg border border-[#34B87E]/30 bg-[#34B87E]/10 p-3 space-y-2">
+                  <div className="text-xs font-semibold text-[#34B87E]">نسخه تولیدشده آماده پخش است</div>
+                  <audio controls preload="metadata" src={songAudioUrl} className="w-full" />
+                  <a href={songAudioUrl} download={`${songDraft.title || 'rayan-stereo-song'}.mp3`} className="inline-flex text-xs font-semibold text-[#34B87E] underline">ذخیره فایل آهنگ</a>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Main 2-Column Recording Workspace */}
