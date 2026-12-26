@@ -24,7 +24,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: TypeScript validation
@@ -37,6 +37,8 @@ jobs:
         run: npm run test:audio-quality
       - name: Persian syllable alignment tests
         run: npm run test:syllable-alignment
+      - name: Real Persian WebAssembly phonemizer test
+        run: npm run test:persian-phonemizer
       - name: Worker security tests
         run: npm run test:worker
 
