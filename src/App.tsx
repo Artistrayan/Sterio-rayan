@@ -1205,6 +1205,7 @@ export default function App() {
             settings={vocalSettings}
             genre={arrangement.genre}
             acousticStats={acousticStats}
+            activeTakeBuffer={activeTakeBuffer}
             liveMonitorEnabled={liveMonitorEnabled}
             onToggleLiveMonitor={handleToggleLiveMonitor}
             onSelectProfile={handleSelectProfile}
