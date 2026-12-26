@@ -21,6 +21,22 @@ export interface SingingJobInput {
     meter: "4/4" | "6/8" | "3/4";
   };
 }
+export interface PersianPhonemeToken {
+  index: number;
+  text: string;
+  kind: "word" | "punctuation";
+  ipa: string;
+}
+export interface PersianPhonemization {
+  language: "fa";
+  normalizedText: string;
+  engine: string;
+  engineVersion: string;
+  phonemeAlphabet: "IPA";
+  status: "draft_requires_review";
+  syllableSegmentation: false;
+  tokens: PersianPhonemeToken[];
+}
 export interface SingingJob {
   jobId: string;
   status: "queued" | "preprocessing" | "synthesizing" | "postprocessing" | "succeeded" | "failed" | "cancelled" | "expired";
@@ -66,6 +82,14 @@ export async function getVoiceEnrollment(auth: SingingAuth, enrollmentId: string
 }
 export async function deleteVoiceEnrollment(auth: SingingAuth, enrollmentId: string): Promise<void> {
   await authorizedFetch(auth, `/api/v1/voice/enrollments/${encodeURIComponent(enrollmentId)}`, { method: "DELETE" });
+}
+export async function phonemizePersianLyrics(auth: SingingAuth, text: string): Promise<PersianPhonemization> {
+  const response = await authorizedFetch(auth, "/api/v1/singing/phonemize", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ language: "fa", text }),
+  });
+  return response.json() as Promise<PersianPhonemization>;
 }
 export async function createSingingJob(auth: SingingAuth, input: SingingJobInput): Promise<SingingJob> {
   const response = await authorizedFetch(auth, "/api/v1/singing/jobs", {
