@@ -20,7 +20,7 @@ Required fields for an accepted training pair:
 - `annotation_version`: versioned phone inventory and alignment toolchain.
 - `rights_basis`: self-recorded or explicit documented permission.
 
-The current downloadable browser manifest is an intake-side draft, not an accepted training record. It contains separate recording metadata, a temporary random `speaker_id`, consent timestamp/version, and `processing.upload = not_performed` / `processing.training = not_performed`. It does not yet include a retention deadline or server-owned speaker identity. Do not treat it as eligible for training until ingestion validates and enriches those fields.
+The current downloadable browser manifest is an intake-side draft, not an accepted training record. It contains separate recording metadata, a temporary random `speaker_id`, consent timestamp/version, and `processing.upload = not_performed` / `processing.training = not_performed`. It records that the same prompt text was presented for both takes, but it does not verify that the speaker actually spoke or sang those exact words; transcript verification remains a human/ASR review task. It does not yet include a retention deadline or server-owned speaker identity. Do not treat it as eligible for training until ingestion validates and enriches those fields.
 
 ## Recording protocol
 
