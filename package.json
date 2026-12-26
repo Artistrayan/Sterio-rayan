@@ -11,7 +11,9 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "android:sync": "cap sync android",
-    "test:worker": "node --test cloudflare/singing-control-plane.test.js"
+    "test:worker": "node --test cloudflare/singing-control-plane.test.js",
+    "test:persian": "tsx --test src/lib/persianText.test.ts",
+    "test": "npm run test:persian && npm run test:worker"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
