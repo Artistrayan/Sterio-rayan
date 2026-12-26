@@ -15,6 +15,7 @@ function chooseMimeType(): string {
 export function PersianPairCapture() {
   const [text, setText] = useState('');
   const [consent, setConsent] = useState(false);
+  const [consentAt, setConsentAt] = useState<string | null>(null);
   const [recording, setRecording] = useState<TakeKind | null>(null);
   const [speech, setSpeech] = useState<SavedTake | null>(null);
   const [singing, setSinging] = useState<SavedTake | null>(null);
@@ -94,20 +95,43 @@ export function PersianPairCapture() {
     anchor.download = `rayan-fa-${kind}.${extension}`;
     anchor.click();
   };
-  const downloadManifest = () => {
-    if (!speech || !singing) return;
+  const inspectAudio = async (take: SavedTake) => {
+    const context = new AudioContext();
+    try {
+      const decoded = await context.decodeAudioData(await take.blob.arrayBuffer());
+      let peak = 0;
+      let sumSquares = 0;
+      let sampleCount = 0;
+      for (let channel = 0; channel < decoded.numberOfChannels; channel++) {
+        const samples = decoded.getChannelData(channel);
+        sampleCount += samples.length;
+        for (let index = 0; index < samples.length; index++) {
+          const value = samples[index];
+          peak = Math.max(peak, Math.abs(value));
+          sumSquares += value * value;
+        }
+      }
+      return { sample_rate_hz: decoded.sampleRate, channels: decoded.numberOfChannels, duration_ms: Math.round(decoded.duration * 1000), peak, rms: sampleCount ? Math.sqrt(sumSquares / sampleCount) : 0 };
+    } finally { await context.close(); }
+  };
+  const downloadManifest = async () => {
+    if (!speech || !singing || !consentAt) return;
+    try {
+    const [speechInfo, singingInfo] = await Promise.all([inspectAudio(speech), inspectAudio(singing)]);
     const manifest = {
       schema_version: '1.0.0',
       pair_id: crypto.randomUUID(),
+      speaker_id: `local-${crypto.randomUUID()}`,
       language: 'fa-IR',
       text_original: text,
       text_normalized: normalizePersianText(text),
       recordings: {
-        speech: { file: speech.mimeType.includes('mp4') ? 'rayan-fa-speech.m4a' : 'rayan-fa-speech.webm', mime_type: speech.mimeType, duration_ms: speech.durationMs },
-        singing: { file: singing.mimeType.includes('mp4') ? 'rayan-fa-singing.m4a' : 'rayan-fa-singing.webm', mime_type: singing.mimeType, duration_ms: singing.durationMs },
+        speech: { file: speech.mimeType.includes('mp4') ? 'rayan-fa-speech.m4a' : 'rayan-fa-speech.webm', mime_type: speech.mimeType, ...speechInfo },
+        singing: { file: singing.mimeType.includes('mp4') ? 'rayan-fa-singing.m4a' : 'rayan-fa-singing.webm', mime_type: singing.mimeType, ...singingInfo },
       },
-      consent: { confirmed: true, purpose: 'personal-persian-speech-to-singing-research', confirmed_at: new Date().toISOString() },
-      processing: { upload: 'not_performed', alignment: 'pending', training: 'not_performed' },
+      consent: { confirmed: true, version: '1.0.0', purpose: 'personal-persian-speech-to-singing-research', confirmed_at: consentAt, rights_basis: 'self-recorded' },
+      alignment: { status: 'pending', annotation_version: 'fa-phone-inventory-v1' },
+      processing: { upload: 'not_performed', training: 'not_performed' },
     };
     const blob = new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -116,13 +140,16 @@ export function PersianPairCapture() {
     anchor.download = 'rayan-persian-pair-manifest.json';
     anchor.click();
     URL.revokeObjectURL(url);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'خواندن مشخصات صوتی انجام نشد.');
+    }
   };
 
   return <section className={card} dir="rtl">
     <div className="flex items-center gap-2 text-[#E8A33D]"><Mic size={17}/><h3 className="text-sm font-semibold text-[#F2F3F5]">ضبط جفت گفتار و آواز فارسی</h3></div>
     <p className="text-xs leading-6 text-[#A4AAB6]">برای آموزش رفتار آواز فارسی، دو برداشت با دقیقاً یک متن لازم است: یک‌بار طبیعی صحبت کن و بار دوم همان متن را بخوان. ضبط‌ها فعلاً فقط در همین مرورگر می‌مانند و هیچ فایلی آپلود نمی‌شود.</p>
     <textarea value={text} onChange={event => setText(event.target.value)} rows={3} maxLength={1200} className="w-full rounded-lg border border-white/10 bg-[#15171C] p-3 text-sm text-[#F2F3F5]" placeholder="متن کوتاه فارسی را وارد کن؛ همین متن را ابتدا بگو و سپس آواز بخوان…"/>
-    <label className="flex items-start gap-2 text-xs leading-6 text-[#D8DCE4]"><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} className="mt-1 accent-[#E8A33D]"/><span className="flex gap-1"><ShieldCheck size={15} className="mt-0.5 shrink-0 text-[#34B87E]"/>تأیید می‌کنم صدا متعلق به خودم است و برای پژوهش شخصی تبدیل گفتار به آواز از آن استفاده می‌کنم.</span></label>
+    <label className="flex items-start gap-2 text-xs leading-6 text-[#D8DCE4]"><input type="checkbox" checked={consent} onChange={event => { const checked = event.target.checked; setConsent(checked); setConsentAt(checked ? new Date().toISOString() : null); }} className="mt-1 accent-[#E8A33D]"/><span className="flex gap-1"><ShieldCheck size={15} className="mt-0.5 shrink-0 text-[#34B87E]"/>تأیید می‌کنم صدا متعلق به خودم است و برای پژوهش شخصی تبدیل گفتار به آواز از آن استفاده می‌کنم.</span></label>
     <div className="grid grid-cols-2 gap-2">
       {(['speech', 'singing'] as const).map(kind => {
         const take = kind === 'speech' ? speech : singing;
@@ -136,7 +163,7 @@ export function PersianPairCapture() {
         </div>;
       })}
     </div>
-    <button onClick={downloadManifest} disabled={!speech || !singing || !!recording} className="w-full rounded-lg border border-[#34B87E]/40 px-3 py-2.5 text-xs font-semibold text-[#34B87E] disabled:opacity-40">دریافت فایل مشخصات جفت صوتی (JSON)</button>
+    <button onClick={downloadManifest} disabled={!speech || !singing || !!recording || !consentAt} className="w-full rounded-lg border border-[#34B87E]/40 px-3 py-2.5 text-xs font-semibold text-[#34B87E] disabled:opacity-40">دریافت فایل مشخصات جفت صوتی (JSON)</button>
     <p className="text-[10px] leading-5 text-[#A4AAB6]">نکته: این ضبط‌ها داده خام شخصی‌اند؛ فایل گفتار، فایل آواز و JSON را جداگانه نگه دار. تا وقتی مسیر نگهداری و حذف امن سرور نهایی نشده، آن‌ها را در سرویس‌های عمومی بارگذاری نکن.</p>
     {error && <p role="alert" className="text-xs leading-5 text-[#F4A6A6]">{error}</p>}
   </section>;
