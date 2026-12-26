@@ -68,3 +68,51 @@ test("reports honest capability status without requiring a configured GPU provid
   assert.equal(payload.language.status, "not_verified");
   assert.equal(payload.output.accompaniment, false);
 });
+
+
+test("proxies Persian phonemization with server-side credentials only", async () => {
+  const token = "phonemize-personal-token-value-at-least-32-chars";
+  const previousFetch = globalThis.fetch;
+  let captured;
+  globalThis.fetch = async (input, init = {}) => {
+    captured = { url: String(input), headers: new Headers(init.headers), body: init.body };
+    return new Response(JSON.stringify({ language: "fa", status: "draft_requires_review", tokens: [] }), {
+      status: 200, headers: { "Content-Type": "application/json" },
+    });
+  };
+  try {
+    const request = new Request("https://worker.example/api/v1/singing/phonemize", {
+      method: "POST",
+      headers: { "X-Rayan-Personal-Token": token, "Content-Type": "application/json" },
+      body: JSON.stringify({ language: "fa", text: "سلام رایان" }),
+    });
+    const response = await handleSingingRequest(request, {
+      SINGING_PERSONAL_ACCESS_TOKEN: token,
+      SINGING_GPU_URL: "https://phonemizer.example",
+      SINGING_GPU_SERVICE_TOKEN: "server-side-provider-token-value-at-least-32",
+    }, new URL(request.url));
+    assert.equal(response.status, 200);
+    assert.equal(captured.url, "https://phonemizer.example/v1/phonemize");
+    assert.equal(captured.headers.get("Authorization"), "Bearer server-side-provider-token-value-at-least-32");
+    assert.equal(captured.headers.get("X-Rayan-Owner-Id"), "rayan-personal");
+    assert.deepEqual(JSON.parse(captured.body), { language: "fa", text: "سلام رایان" });
+    assert.equal((await response.json()).status, "draft_requires_review");
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
+test("rejects unsupported language before calling the phonemizer provider", async () => {
+  const token = "phonemize-personal-token-value-at-least-32-chars";
+  const request = new Request("https://worker.example/api/v1/singing/phonemize", {
+    method: "POST",
+    headers: { "X-Rayan-Personal-Token": token, "Content-Type": "application/json" },
+    body: JSON.stringify({ language: "en", text: "hello" }),
+  });
+  const response = await handleSingingRequest(request, {
+    SINGING_PERSONAL_ACCESS_TOKEN: token,
+    SINGING_GPU_URL: "https://phonemizer.example",
+    SINGING_GPU_SERVICE_TOKEN: "server-side-provider-token-value-at-least-32",
+  }, new URL(request.url));
+  assert.equal(response.status, 400);
+});
