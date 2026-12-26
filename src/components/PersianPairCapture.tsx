@@ -26,6 +26,7 @@ export function PersianPairCapture() {
   const [singingQuality, setSingingQuality] = useState<InspectedTake | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState('');
+  const [manifestUrl, setManifestUrl] = useState('');
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<BlobPart[]>([]);
@@ -144,15 +145,6 @@ export function PersianPairCapture() {
     if (recorderRef.current && recorderRef.current.state !== 'inactive') recorderRef.current.stop();
   };
 
-  const download = (take: SavedTake | null, kind: TakeKind) => {
-    if (!take) return;
-    const extension = take.mimeType.includes('mp4') ? 'm4a' : 'webm';
-    const anchor = document.createElement('a');
-    anchor.href = take.url;
-    anchor.download = `rayan-fa-${kind}.${extension}`;
-    anchor.click();
-  };
-
   const downloadManifest = async () => {
     if (!speech || !singing || !consentAt) return;
     try {
@@ -205,11 +197,10 @@ export function PersianPairCapture() {
       };
       const blob = new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = 'rayan-persian-pair-manifest.json';
-      anchor.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setManifestUrl(previous => {
+        if (previous) URL.revokeObjectURL(previous);
+        return url;
+      });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'خواندن مشخصات صوتی انجام نشد.');
     }
@@ -250,14 +241,15 @@ export function PersianPairCapture() {
           {recording === kind
             ? <button onClick={stop} className={`${button} flex w-full items-center justify-center gap-1 bg-[#E05252] text-white`}><Square size={13}/>توقف · {elapsed} ثانیه</button>
             : <button onClick={() => void start(kind)} disabled={!!recording || !consent || normalizePersianText(text).length < 3} className={`${button} flex w-full items-center justify-center gap-1 bg-[#E8A33D] text-[#0E0F12]`}><Mic size={13}/>شروع ضبط</button>}
-          {take && <><audio controls src={take.url} className="w-full"/><p className="text-[10px] text-[#A4AAB6]">{Math.round(take.durationMs / 1000)} ثانیه · {take.mimeType}</p><button onClick={() => download(take, kind)} className="flex w-full items-center justify-center gap-1 rounded-lg border border-white/10 py-2 text-[11px]"><Download size={13}/>دریافت فایل</button>{renderQuality(quality)}</>}
+          {take && <><audio controls src={take.url} className="w-full"/><p className="text-[10px] text-[#A4AAB6]">{Math.round(take.durationMs / 1000)} ثانیه · {take.mimeType}</p><a href={take.url} download={`rayan-fa-${kind}.${take.mimeType.includes('mp4') ? 'm4a' : 'webm'}`} className="flex w-full items-center justify-center gap-1 rounded-lg border border-white/10 py-2 text-[11px]"><Download size={13}/>دریافت فایل</a>{renderQuality(quality)}</>}
         </div>;
       })}
     </div>
     {pairReady && <p className={`text-xs font-semibold ${speechQuality!.report.passed && singingQuality!.report.passed ? 'text-[#34B87E]' : 'text-[#E8A33D]'}`}>
       {speechQuality!.report.passed && singingQuality!.report.passed ? 'هر دو فایل از آزمون‌های عددی اولیه عبور کرده‌اند؛ بازبینی شنیداری هنوز لازم است.' : 'حداقل یکی از فایل‌ها از آزمون کیفیت عبور نکرده است؛ نتیجه در JSON ثبت می‌شود.'}
     </p>}
-    <button onClick={() => void downloadManifest()} disabled={!speech || !singing || !!recording || !consentAt} className="w-full rounded-lg border border-[#34B87E]/40 px-3 py-2.5 text-xs font-semibold text-[#34B87E] disabled:opacity-40">دریافت فایل مشخصات جفت صوتی (JSON)</button>
+    <button onClick={() => void downloadManifest()} disabled={!speech || !singing || !!recording || !consentAt} className="w-full rounded-lg border border-[#34B87E]/40 px-3 py-2.5 text-xs font-semibold text-[#34B87E] disabled:opacity-40">آماده‌سازی فایل مشخصات جفت صوتی (JSON)</button>
+    {manifestUrl && <a href={manifestUrl} download="rayan-persian-pair-manifest.json" className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#34B87E]/10 px-3 py-3 text-xs font-semibold text-[#34B87E]"><Download size={15}/>اکنون دریافت فایل JSON</a>}
     <p className="text-[10px] leading-5 text-[#A4AAB6]">آزمون‌ها شامل مدت، نرخ نمونه‌برداری، تک‌کاناله‌بودن، شدت سیگنال، کلیپ‌شدن و نسبت سکوت‌اند. عبور از آزمون عددی به‌تنهایی به معنی تأیید کیفیت شنیداری یا آماده‌بودن برای آموزش نیست.</p>
     {error && <p role="alert" className="text-xs leading-5 text-[#F4A6A6]">{error}</p>}
   </section>;
