@@ -223,12 +223,11 @@ export default function App() {
       if (cancelled || stored.length === 0) return;
       const ctx = getAudioContext();
       const recovered: VocalTakeMeta[] = [];
-      let firstBuffer: AudioBuffer | null = null;
       for (const item of stored) {
         try {
           const decoded = await ctx.decodeAudioData(await item.blob.arrayBuffer());
           const stats = analyzeVocalBuffer(decoded, arrangement.key, arrangement.scale);
-          const timestampMatch = item.id.match(/take-(\\d+)/);
+          const timestampMatch = item.id.match(/take-(\d+)/);
           const createdAt = timestampMatch ? Number(timestampMatch[1]) : Date.now();
           recovered.push({
             id: item.id,
@@ -240,7 +239,6 @@ export default function App() {
             avgPitchErrorCents: stats.avgPitchErrorCents,
             detectedNote: stats.detectedNote,
           });
-          if (!firstBuffer) firstBuffer = decoded;
         } catch {
           // Keep scanning other stored takes if one blob is damaged.
         }
