@@ -4,6 +4,7 @@ import { CheckCircle2, CloudUpload, FileAudio, FileMusic, Loader2, Music2, Shiel
 import { cancelSingingJob, createSingingJob, deleteVoiceEnrollment, downloadSingingVocal, enrollVoice, getSingingCapabilities, getSingingJob, getVoiceEnrollment, phonemizePersianLyrics, type PersianPhonemization, type SingingAuth, type SingingCapabilities, type SingingJob, type SingingNote } from '../lib/singingClient';
 import { loadTakeBlob } from '../audio/storage';
 import { normalizePersianText, splitPersianWords } from '../lib/persianText';
+import { parseSyllableSequence } from '../lib/syllableAlignment';
 import { PersianPairCapture } from './PersianPairCapture';
 
 interface Props {
@@ -162,10 +163,13 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
     ? { ...current, tokens: current.tokens.map(token => token.index === index ? { ...token, ipa } : token) }
     : current);
   const applySyllableSequence = () => {
-    const units = normalizePersianText(syllableSequence).replace(/[‐‑–—-]/gu, ' ').split(/\s+/u).filter(Boolean);
-    if (units.length !== notes.length) return setError(`تعداد هجاها (${units.length}) باید دقیقاً با تعداد نت‌ها (${notes.length}) برابر باشد.`);
-    setNotes(current => current.map((note, index) => ({ ...note, lyric: units[index] })));
-    setError('');
+    try {
+      const units = parseSyllableSequence(syllableSequence, notes.length);
+      setNotes(current => current.map((note, index) => ({ ...note, lyric: units[index] })));
+      setError('');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'تطبیق هجاها با نت‌ها ناموفق بود.');
+    }
   };
   const updateNoteLyric = (index: number, lyric: string) => setNotes(current => current.map((note, i) => i === index ? { ...note, lyric } : note));
 
