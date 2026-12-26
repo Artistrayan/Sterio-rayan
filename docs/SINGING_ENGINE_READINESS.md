@@ -54,7 +54,7 @@ See [`ALIGNSTS_PERSIAN_EVALUATION.md`](./ALIGNSTS_PERSIAN_EVALUATION.md) for the
 
 ## Persian G2P service implementation
 
-A separately deployable CPU service now lives in `services/persian-phonemizer`. It invokes the real eSpeak NG `fa` voice with IPA output, returns per-word phoneme drafts, preserves punctuation, and is protected by a service bearer token. The Cloudflare Worker exposes the private `POST /api/v1/singing/phonemize` route and forwards only the server-side provider credential. The browser never receives the provider secret.
+A separately deployable CPU service now lives in `services/persian-phonemizer`. It invokes the real eSpeak NG `fa` voice with IPA output, returns per-word phoneme drafts, preserves punctuation, and is protected by a service bearer token. The Cloudflare Worker exposes the private `POST /api/v1/singing/phonemize` route and forwards only the server-side provider credential. This CPU service uses its own `PERSIAN_PHONEMIZER_URL` and `PERSIAN_PHONEMIZER_SERVICE_TOKEN` Worker secrets; the service receives the matching `RAYAN_PHONEMIZER_TOKEN`. These are separate from `SINGING_GPU_URL` and `SINGING_GPU_SERVICE_TOKEN`, so installing the phonemizer does not falsely mark the singing GPU as ready. The browser never receives either provider secret.
 
 Important limits are explicit in the API response: `status=draft_requires_review` and `syllableSegmentation=false`. eSpeak NG is a general-purpose G2P frontend; Persian short vowels are often absent from ordinary spelling, so the generated IPA must be reviewed by a fluent speaker. It is not a Persian singing model and does not create note-level syllable alignment. The next alignment stage must consume reviewed phoneme/syllable annotations rather than infer them from letters.
 
