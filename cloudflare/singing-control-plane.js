@@ -1,6 +1,3 @@
-const FIREBASE_JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
-let jwksCache = { expiresAt: 0, keys: [] };
-
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
