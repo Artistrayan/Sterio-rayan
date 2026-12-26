@@ -28,7 +28,16 @@ function tokenize(text: string): string[] {
   return text.match(/[\p{L}\p{M}\p{N}]+(?:\u200c[\p{L}\p{M}\p{N}]+)*|[^\s]/gu) ?? [];
 }
 
-export async function phonemizePersianLyricsLocal(input: string): Promise<PersianPhonemization> {
+type PhonemizerEngine = {
+  version: string;
+  setVoice: (voice: string) => void;
+  phonemes: (text: string) => string;
+};
+
+export function phonemizePersianLyricsWithEngine(
+  input: string,
+  engine: PhonemizerEngine,
+): PersianPhonemization {
   const normalizedText = normalizePersianText(input);
   if (!normalizedText || normalizedText.length > MAX_TEXT_LENGTH) {
     throw new Error("متن فارسی باید بین ۱ تا ۶۰۰۰ نویسه باشد.");
@@ -41,7 +50,7 @@ export async function phonemizePersianLyricsLocal(input: string): Promise<Persia
   }
   if (words.length === 0) throw new Error("متن، واژه فارسی قابل آوانویسی ندارد.");
 
-  const engine = await getEngine();
+  engine.setVoice("fa");
   const tokens = rawTokens.map((token, index) => {
     const hasLetters = /\p{L}/u.test(token);
     const isWord = hasLetters || /\p{N}/u.test(token);
@@ -67,4 +76,9 @@ export async function phonemizePersianLyricsLocal(input: string): Promise<Persia
     syllableSegmentation: false,
     tokens,
   };
+}
+
+export async function phonemizePersianLyricsLocal(input: string): Promise<PersianPhonemization> {
+  const engine = await getEngine();
+  return phonemizePersianLyricsWithEngine(input, engine);
 }
