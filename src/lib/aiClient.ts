@@ -1,6 +1,6 @@
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ||
-  (import.meta.env.DEV ? "" : "https://sterio-rayan.pages.dev");
+  (import.meta.env.DEV ? "" : "https://rayan-stereo-ai.rayan-market.workers.dev");
 
 export async function aiRequest(path: string, init: RequestInit): Promise<Response> {
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
