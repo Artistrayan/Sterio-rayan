@@ -127,8 +127,7 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
       if (!all.length) throw new Error('فایل MIDI ترک ملودیکِ دارای نت ندارد.');
       if (all.length > 1200) throw new Error('تعداد نت‌های ترک ملودی از سقف ۱۲۰۰ بیشتر است.');
       const sorted = [...all].sort((a,b) => a.ticks - b.ticks);
-      const lyricUnits = lyrics.trim().split(/\s+/u).filter(Boolean);
-      const parsed = sorted.map((note, index) => {
+      const parsed = sorted.map(note => {
         if (note.midi < 36 || note.midi > 96) throw new Error('محدوده نت MIDI باید بین C2 و C7 باشد؛ فایل به‌صورت خودکار تغییر داده نشد.');
         const durationBeats = note.durationTicks / ppq;
         if (!Number.isFinite(durationBeats) || durationBeats <= 0 || durationBeats > 16) throw new Error('مدت یکی از نت‌های MIDI خارج از محدوده مجاز است.');
@@ -163,7 +162,7 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
     ? { ...current, tokens: current.tokens.map(token => token.index === index ? { ...token, ipa } : token) }
     : current);
   const applySyllableSequence = () => {
-    const units = normalizePersianText(syllableSequence).replace(/[‐‑–—-]/gu, ' ').split(/\\s+/u).filter(Boolean);
+    const units = normalizePersianText(syllableSequence).replace(/[‐‑–—-]/gu, ' ').split(/\s+/u).filter(Boolean);
     if (units.length !== notes.length) return setError(`تعداد هجاها (${units.length}) باید دقیقاً با تعداد نت‌ها (${notes.length}) برابر باشد.`);
     setNotes(current => current.map((note, index) => ({ ...note, lyric: units[index] })));
     setError('');
