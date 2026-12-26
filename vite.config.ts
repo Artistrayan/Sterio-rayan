@@ -6,6 +6,12 @@ import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
+  const canonicalProductionHost = 'sterio-rayan.pages.dev';
+  const deploymentUrl = process.env.CF_PAGES_URL;
+  const isCloudflarePreview = process.env.CF_PAGES === '1'
+    && Boolean(deploymentUrl)
+    && new URL(deploymentUrl as string).hostname !== canonicalProductionHost;
+
   return {
     plugins: [
       react(),
@@ -13,7 +19,9 @@ export default defineConfig(() => {
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
-        manifest: {
+        // Preview deployments use a different origin and must not create a second installable app.
+        // Keep the PWA manifest only on the canonical production hostname.
+        manifest: isCloudflarePreview ? false : {
           id: '/',
           name: 'رایان استریو — استودیوی هوشمند خوانندگی',
           short_name: 'رایان استریو',
