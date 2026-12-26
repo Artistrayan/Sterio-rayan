@@ -4,6 +4,7 @@ import { CheckCircle2, CloudUpload, FileAudio, FileMusic, Loader2, Music2, Shiel
 import { cancelSingingJob, createSingingJob, deleteVoiceEnrollment, downloadSingingVocal, enrollVoice, getSingingCapabilities, getSingingJob, getVoiceEnrollment, type SingingAuth, type SingingCapabilities, type SingingJob, type SingingNote } from '../lib/singingClient';
 import { loadTakeBlob } from '../audio/storage';
 import { normalizePersianText, splitPersianWords } from '../lib/persianText';
+import { PersianPairCapture } from './PersianPairCapture';
 
 interface Props {
   activeTakeId: string | null;
@@ -206,6 +207,8 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
         <p className="text-[#A4AAB6]">پشتیبانی فارسی: {capabilities?.language.status === 'verified' ? 'تأییدشده' : 'هنوز تأیید نشده'} · مدل: {capabilities?.model.id || 'متصل نشده'}</p>
       </div>
     </header>
+
+    <PersianPairCapture />
 
     <section className={panel}>
       <div className="flex items-center gap-2"><FileAudio className="text-[#E8A33D]" size={19}/><h2 className="font-semibold">۱. نمونه صدای صاحب پروفایل</h2></div>
