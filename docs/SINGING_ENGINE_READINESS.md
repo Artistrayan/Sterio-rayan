@@ -50,3 +50,12 @@ Keep the product contract as Persian lyrics + explicit melody/score + the user's
 ## Detailed AlignSTS evaluation
 
 See [`ALIGNSTS_PERSIAN_EVALUATION.md`](./ALIGNSTS_PERSIAN_EVALUATION.md) for the implementation-level review of AlignSTS, its inference prerequisites, dataset licensing constraints, Persian paired-data requirements, and the staged adaptation plan. AlignSTS is a research candidate only; the released Chinese-oriented F0/duration/vocoder configuration is not Persian-ready.
+
+
+## Persian G2P service implementation
+
+A separately deployable CPU service now lives in `services/persian-phonemizer`. It invokes the real eSpeak NG `fa` voice with IPA output, returns per-word phoneme drafts, preserves punctuation, and is protected by a service bearer token. The Cloudflare Worker exposes the private `POST /api/v1/singing/phonemize` route and forwards only the server-side provider credential. The browser never receives the provider secret.
+
+Important limits are explicit in the API response: `status=draft_requires_review` and `syllableSegmentation=false`. eSpeak NG is a general-purpose G2P frontend; Persian short vowels are often absent from ordinary spelling, so the generated IPA must be reviewed by a fluent speaker. It is not a Persian singing model and does not create note-level syllable alignment. The next alignment stage must consume reviewed phoneme/syllable annotations rather than infer them from letters.
+
+The service uses eSpeak NG, which is GPL-3.0-or-later. Keep it as a separate service and include the corresponding license/source notices when distributing the service image or modified eSpeak NG components. Review the license before bundling it into any proprietary client or distributing binaries. See the [upstream project](https://github.com/espeak-ng/espeak-ng) and [license](https://github.com/espeak-ng/espeak-ng/blob/master/COPYING).
