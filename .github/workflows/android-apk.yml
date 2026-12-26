@@ -80,6 +80,93 @@ jobs:
       - name: Sync web assets into Android
         run: npx cap sync android
 
+      - name: Install native Android Downloads bridge
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP_ID="$(node -p "require('./capacitor.config.json').appId")"
+          PACKAGE_PATH="${APP_ID//./\/}"
+          JAVA_DIR="android/app/src/main/java/$PACKAGE_PATH"
+          mkdir -p "$JAVA_DIR"
+          cat > "$JAVA_DIR/RayanDownloadPlugin.kt" <<KOTLIN
+          package $APP_ID
+
+          import android.content.ContentValues
+          import android.os.Build
+          import android.os.Environment
+          import android.provider.MediaStore
+          import android.util.Base64
+          import com.getcapacitor.JSObject
+          import com.getcapacitor.Plugin
+          import com.getcapacitor.PluginCall
+          import com.getcapacitor.PluginMethod
+          import com.getcapacitor.annotation.CapacitorPlugin
+
+          @CapacitorPlugin(name = "RayanDownload")
+          class RayanDownloadPlugin : Plugin() {
+              @PluginMethod
+              fun saveFile(call: PluginCall) {
+                  val requestedName = call.getString("filename")
+                  val mimeType = call.getString("mimeType") ?: "application/octet-stream"
+                  val encoded = call.getString("dataBase64")
+                  if (requestedName.isNullOrBlank() || encoded.isNullOrBlank()) {
+                      call.reject("اطلاعات فایل برای ذخیره‌سازی کامل نیست.")
+                      return
+                  }
+                  val safeName = requestedName.substringAfterLast('/').substringAfterLast('\\')
+                      .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                  if (safeName.isBlank()) {
+                      call.reject("نام فایل معتبر نیست.")
+                      return
+                  }
+                  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                      call.reject("ذخیره مستقیم در پوشه Downloads به Android 10 یا بالاتر نیاز دارد.")
+                      return
+                  }
+                  var destination: android.net.Uri? = null
+                  try {
+                      val bytes = Base64.decode(encoded, Base64.DEFAULT)
+                      val values = ContentValues().apply {
+                          put(MediaStore.MediaColumns.DISPLAY_NAME, safeName)
+                          put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+                          put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Rayan Stereo")
+                          put(MediaStore.MediaColumns.IS_PENDING, 1)
+                      }
+                      val resolver = context.contentResolver
+                      destination = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                          ?: throw IllegalStateException("ساخت فایل در پوشه Downloads ناموفق بود.")
+                      resolver.openOutputStream(destination!!)?.use { output -> output.write(bytes) }
+                          ?: throw IllegalStateException("نوشتن فایل در پوشه Downloads ناموفق بود.")
+                      val published = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+                      resolver.update(destination!!, published, null, null)
+                      call.resolve(JSObject().put("uri", destination.toString()).put("location", "Downloads/Rayan Stereo"))
+                  } catch (error: Exception) {
+                      destination?.let { uri -> runCatching { context.contentResolver.delete(uri, null, null) } }
+                      call.reject(error.message ?: "ذخیره فایل ناموفق بود.", error)
+                  }
+              }
+          }
+          KOTLIN
+          MAIN_ACTIVITY="$(find android/app/src/main/java -type f \( -name 'MainActivity.java' -o -name 'MainActivity.kt' \) | head -n 1)"
+          test -n "$MAIN_ACTIVITY"
+          python3 - "$MAIN_ACTIVITY" "$APP_ID" <<'PY'
+          import sys
+          from pathlib import Path
+          path = Path(sys.argv[1])
+          package = sys.argv[2]
+          source = path.read_text()
+          if "RayanDownloadPlugin" not in source:
+              if path.suffix == ".java":
+                  source = source.replace("import com.getcapacitor.BridgeActivity;", "import com.getcapacitor.BridgeActivity;\\nimport " + package + ".RayanDownloadPlugin;")
+                  source = source.replace("public class MainActivity extends BridgeActivity {", "public class MainActivity extends BridgeActivity {\\n    @Override\\n    public void onCreate(android.os.Bundle savedInstanceState) {\\n        registerPlugin(RayanDownloadPlugin.class);\\n        super.onCreate(savedInstanceState);\\n    }")
+              else:
+                  source = source.replace("import com.getcapacitor.BridgeActivity", "import com.getcapacitor.BridgeActivity\\nimport " + package + ".RayanDownloadPlugin")
+                  source = source.replace("class MainActivity : BridgeActivity()", "class MainActivity : BridgeActivity() {\\n    override fun onCreate(savedInstanceState: android.os.Bundle?) {\\n        registerPlugin(RayanDownloadPlugin::class.java)\\n        super.onCreate(savedInstanceState)\\n    }\\n}")
+              if source == path.read_text() or "registerPlugin(RayanDownloadPlugin" not in source:
+                  raise SystemExit("Could not register the native Downloads bridge in MainActivity")
+              path.write_text(source)
+          PY
+
       - name: Configure Android version and signing mode
         id: android-config
         shell: bash
