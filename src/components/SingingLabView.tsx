@@ -1,0 +1,207 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Midi } from '@tonejs/midi';
+import { CheckCircle2, CloudUpload, FileAudio, FileMusic, Loader2, Music2, ShieldCheck, Trash2, Wand2 } from 'lucide-react';
+import { cancelSingingJob, createSingingJob, deleteVoiceEnrollment, downloadSingingVocal, enrollVoice, getSingingJob, getVoiceEnrollment, type SingingAuth, type SingingJob, type SingingNote } from '../lib/singingClient';
+import { loadTakeBlob } from '../audio/storage';
+
+interface Props {
+  userEmail: string | null;
+  isAuthenticated: boolean;
+  activeTakeId: string | null;
+  lyrics: string;
+  bpm: number;
+}
+type Enrollment = { enrollmentId: string; status: string };
+const terminal = new Set(['succeeded', 'failed', 'cancelled', 'expired']);
+const panel = 'rounded-xl border border-white/[0.08] bg-[#15171C] p-5 space-y-4';
+const field = 'w-full rounded-lg border border-white/[0.1] bg-[#0E0F12] px-3 py-2.5 text-sm text-[#F2F3F5] focus:border-[#E8A33D] focus:outline-none';
+
+export function SingingLabView({ userEmail, isAuthenticated, activeTakeId, lyrics: initialLyrics, bpm }: Props) {
+  const [lyrics, setLyrics] = useState(initialLyrics);
+  const [sample, setSample] = useState<Blob | null>(null);
+  const [sampleName, setSampleName] = useState('');
+  const [consent, setConsent] = useState(false);
+  const [enrollment, setEnrollment] = useState<Enrollment | null>(null);
+  const [enrollmentBusy, setEnrollmentBusy] = useState(false);
+  const [tempo, setTempo] = useState(Math.max(40, Math.min(220, Math.round(bpm))));
+  const [meter, setMeter] = useState<'4/4' | '6/8' | '3/4'>('4/4');
+  const [notes, setNotes] = useState<SingingNote[]>([]);
+  const [midiName, setMidiName] = useState('');
+  const [job, setJob] = useState<SingingJob | null>(null);
+  const [jobBusy, setJobBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [audioUrl, setAudioUrl] = useState('');
+  const [loadingTake, setLoadingTake] = useState(false);
+  const pollLock = useRef(false);
+
+  const auth: SingingAuth = useMemo(() => ({ getIdToken: async () => {
+    const { getFirebaseIdToken } = await import('../lib/firebaseAuth');
+    return getFirebaseIdToken();
+  }}), []);
+
+  useEffect(() => { setLyrics(initialLyrics); }, [initialLyrics]);
+  useEffect(() => {
+    let alive = true;
+    if (!activeTakeId) return;
+    setLoadingTake(true);
+    loadTakeBlob(activeTakeId).then(blob => {
+      if (alive && blob) { setSample(blob); setSampleName('برداشت انتخاب‌شده از استودیو'); }
+    }).catch(() => {}).finally(() => { if (alive) setLoadingTake(false); });
+    return () => { alive = false; };
+  }, [activeTakeId]);
+
+  useEffect(() => {
+    if (!job?.jobId || terminal.has(job.status)) return;
+    const timer = window.setInterval(async () => {
+      if (pollLock.current) return;
+      pollLock.current = true;
+      try {
+        const next = await getSingingJob(auth, job.jobId);
+        setJob(next);
+        if (next.status === 'succeeded') {
+          const wav = await downloadSingingVocal(auth, next.jobId);
+          const url = URL.createObjectURL(wav);
+          setAudioUrl(old => { if (old) URL.revokeObjectURL(old); return url; });
+        } else if (next.status === 'failed') setError(next.error || next.message || 'پردازش آواز ناموفق بود.');
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'ارتباط با وضعیت پردازش قطع شد.');
+      } finally { pollLock.current = false; }
+    }, 3500);
+    return () => window.clearInterval(timer);
+  }, [auth, job?.jobId, job?.status]);
+
+  useEffect(() => () => { if (audioUrl) URL.revokeObjectURL(audioUrl); }, [audioUrl]);
+
+  const setErrorSafe = (message: string) => setError(message);
+  const handleMidi = async (file: File) => {
+    setError('');
+    try {
+      const midi = new Midi(await file.arrayBuffer());
+      const ppq = midi.header.ppq;
+      const all = midi.tracks.flatMap(track => track.notes);
+      if (!all.length) throw new Error('فایل MIDI نت قابل‌خواندن ندارد.');
+      if (all.length > 1200) throw new Error('تعداد نت‌های MIDI از سقف ۱۲۰۰ بیشتر است.');
+      const sorted = [...all].sort((a,b) => a.ticks - b.ticks);
+      const lyricUnits = lyrics.trim().split(/\s+/u).filter(Boolean);
+      const parsed = sorted.map((note, index) => {
+        if (note.midi < 36 || note.midi > 96) throw new Error('محدوده نت MIDI باید بین C2 و C7 باشد؛ فایل به‌صورت خودکار تغییر داده نشد.');
+        const durationBeats = note.durationTicks / ppq;
+        if (!Number.isFinite(durationBeats) || durationBeats <= 0 || durationBeats > 16) throw new Error('مدت یکی از نت‌های MIDI خارج از محدوده مجاز است.');
+        return { midi: note.midi, durationBeats, lyric: lyricUnits[index] || '' };
+      });
+      if (parsed.length < 2) throw new Error('برای ساخت ملودی حداقل دو نت لازم است.');
+      setNotes(parsed);
+      setMidiName(file.name);
+      const signature = midi.header.timeSignatures[0]?.timeSignature;
+      if (signature?.[0] === 6 && signature?.[1] === 8) setMeter('6/8');
+      else if (signature?.[0] === 3 && signature?.[1] === 4) setMeter('3/4');
+      else setMeter('4/4');
+      const detectedTempo = midi.header.tempos[0]?.bpm;
+      if (detectedTempo && Number.isFinite(detectedTempo)) setTempo(Math.round(Math.max(40, Math.min(220, detectedTempo))));
+    } catch (e) { setErrorSafe(e instanceof Error ? e.message : 'خواندن فایل MIDI انجام نشد.'); }
+  };
+
+  const updateNoteLyric = (index: number, lyric: string) => setNotes(current => current.map((note, i) => i === index ? { ...note, lyric } : note));
+
+  const handleEnroll = async () => {
+    if (!sample) return setError('ابتدا یک نمونه صوتی انتخاب کن.');
+    if (!consent) return setError('تأیید رضایت صاحب صدا الزامی است.');
+    setEnrollmentBusy(true); setError('');
+    try {
+      const result = await enrollVoice(auth, sample, consent);
+      setEnrollment(result);
+      if (result.status === 'queued' || result.status === 'processing') {
+        const updated = await getVoiceEnrollment(auth, result.enrollmentId);
+        setEnrollment(updated);
+      }
+    } catch (e) { setError(e instanceof Error ? e.message : 'ثبت نمونه صدا انجام نشد.'); }
+    finally { setEnrollmentBusy(false); }
+  };
+
+  const handleDeleteEnrollment = async () => {
+    if (!enrollment) return;
+    setEnrollmentBusy(true); setError('');
+    try { await deleteVoiceEnrollment(auth, enrollment.enrollmentId); setEnrollment(null); setJob(null); setAudioUrl(old => { if (old) URL.revokeObjectURL(old); return ''; }); }
+    catch (e) { setError(e instanceof Error ? e.message : 'حذف پروفایل صدا انجام نشد.'); }
+    finally { setEnrollmentBusy(false); }
+  };
+
+  const handleCreate = async () => {
+    if (!enrollment || enrollment.status !== 'ready') return setError('ابتدا ثبت و آماده‌شدن پروفایل صدا را کامل کن.');
+    if (!lyrics.trim()) return setError('متن شعر خالی است.');
+    if (notes.length < 2 || notes.some(note => !note.lyric.trim())) return setError('برای هر نت، هجا یا واژه متناظر وارد کن.');
+    setJobBusy(true); setError('');
+    try {
+      const created = await createSingingJob(auth, { enrollmentId: enrollment.enrollmentId, lyrics: lyrics.trim(), melody: { notes, tempo, meter } });
+      setJob(created);
+      setAudioUrl(old => { if (old) URL.revokeObjectURL(old); return ''; });
+    } catch (e) { setError(e instanceof Error ? e.message : 'ساخت درخواست آواز انجام نشد.'); }
+    finally { setJobBusy(false); }
+  };
+
+  const handleCancel = async () => {
+    if (!job) return;
+    setJobBusy(true);
+    try { await cancelSingingJob(auth, job.jobId); setJob({ ...job, status: 'cancelled' }); }
+    catch (e) { setError(e instanceof Error ? e.message : 'لغو پردازش انجام نشد.'); }
+    finally { setJobBusy(false); }
+  };
+
+  if (!isAuthenticated) return <section className={panel} dir="rtl">
+    <div className="flex items-center gap-2 text-[#E8A33D]"><ShieldCheck size={20}/><h1 className="font-semibold">آزمایشگاه آواز ابری</h1></div>
+    <p className="text-sm text-[#A4AAB6]">برای ثبت امن پروفایل صوتی و اجرای پردازش ابری، ابتدا با حساب گوگل وارد شو.</p>
+  </section>;
+
+  return <div className="space-y-5" dir="rtl">
+    <header className="space-y-2">
+      <div className="flex items-center gap-2 text-[#E8A33D]"><Music2 size={22}/><h1 className="text-lg font-bold text-[#F2F3F5]">آزمایشگاه آواز با صدای خودم</h1></div>
+      <p className="text-sm text-[#A4AAB6]">حساب: {userEmail || 'گوگل'} · خروجی این مسیر فقط صدای خواننده است؛ بدون ساز و موسیقی.</p>
+    </header>
+
+    <section className={panel}>
+      <div className="flex items-center gap-2"><FileAudio className="text-[#E8A33D]" size={19}/><h2 className="font-semibold">۱. نمونه صدای صاحب حساب</h2></div>
+      <p className="text-xs leading-6 text-[#A4AAB6]">یک نمونه گفتار واضح و بدون موسیقی انتخاب کن؛ یا از برداشت ضبط‌شده در همین دستگاه استفاده کن. فایل حداکثر ۱۵ مگابایت باشد.</p>
+      <input type="file" accept="audio/*" onChange={e => { const file=e.target.files?.[0]; if(file){setSample(file);setSampleName(file.name);setEnrollment(null);} }} className="block w-full text-xs text-[#A4AAB6] file:ml-3 file:rounded-lg file:border-0 file:bg-[#292D36] file:px-3 file:py-2 file:text-[#F2F3F5]"/>
+      {sampleName && <p className="text-xs text-[#D8DCE4]">نمونه انتخاب‌شده: {sampleName} {loadingTake ? '· در حال بارگذاری…' : ''}</p>}
+      <label className="flex items-start gap-2 text-xs leading-6 text-[#D8DCE4]"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)} className="mt-1 accent-[#E8A33D]"/><span>تأیید می‌کنم این نمونه صدای خودم است یا اجازه صریح صاحب صدا را دارم و با پردازش ابری آن برای ساخت صدای آواز موافقم.</span></label>
+      <button onClick={handleEnroll} disabled={enrollmentBusy || !sample || !consent} className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#E8A33D] px-4 py-3 text-sm font-semibold text-[#0E0F12] disabled:opacity-40">{enrollmentBusy ? <Loader2 className="animate-spin" size={17}/> : <CloudUpload size={17}/>}ثبت پروفایل صوتی</button>
+      {enrollment && <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-white/10 bg-[#0E0F12] p-3 text-xs">
+        <span className="flex items-center gap-2">{enrollment.status === 'ready' ? <CheckCircle2 className="text-[#34B87E]" size={16}/> : <Loader2 className="animate-spin text-[#E8A33D]" size={16}/>}وضعیت پروفایل: {enrollment.status}</span>
+        <button onClick={handleDeleteEnrollment} disabled={enrollmentBusy} className="flex items-center gap-1 text-[#F4A6A6]"><Trash2 size={14}/>حذف پروفایل</button>
+      </div>}
+    </section>
+
+    <section className={panel}>
+      <div className="flex items-center gap-2"><FileMusic className="text-[#E8A33D]" size={19}/><h2 className="font-semibold">۲. شعر و ملودی</h2></div>
+      <label className="block space-y-1.5"><span className="text-xs text-[#A4AAB6]">متن کامل شعر فارسی</span><textarea value={lyrics} onChange={e=>setLyrics(e.target.value)} rows={6} maxLength={6000} className={field} placeholder="متن شعر را وارد کن…"/></label>
+      <label className="block space-y-1.5"><span className="text-xs text-[#A4AAB6]">فایل ملودی MIDI</span><input type="file" accept=".mid,.midi,audio/midi" onChange={e=>{const f=e.target.files?.[0];if(f)void handleMidi(f);}} className="block w-full text-xs text-[#A4AAB6] file:ml-3 file:rounded-lg file:border-0 file:bg-[#292D36] file:px-3 file:py-2 file:text-[#F2F3F5]"/></label>
+      {midiName && <p className="text-xs text-[#A4AAB6]">ملودی بارگذاری‌شده: {midiName} · {notes.length} نت</p>}
+      <div className="grid grid-cols-2 gap-3">
+        <label className="space-y-1.5 text-xs text-[#A4AAB6]">سرعت (BPM)<input type="number" min={40} max={220} value={tempo} onChange={e=>setTempo(Math.max(40,Math.min(220,Number(e.target.value)||40)))} className={field}/></label>
+        <label className="space-y-1.5 text-xs text-[#A4AAB6]">میزان<select value={meter} onChange={e=>setMeter(e.target.value as typeof meter)} className={field}><option>4/4</option><option>6/8</option><option>3/4</option></select></label>
+      </div>
+      {notes.length > 0 && <div className="space-y-2">
+        <p className="text-xs text-[#A4AAB6]">تطبیق هجا با نت‌ها · هر ردیف را مطابق تلفظ و کشش واقعی اصلاح کن.</p>
+        <div className="max-h-72 space-y-2 overflow-y-auto">
+          {notes.map((note,index)=><div key={index} className="grid grid-cols-[52px_1fr_64px] items-center gap-2 rounded-lg bg-[#0E0F12] p-2 text-xs">
+            <span className="font-mono text-[#E8A33D]" dir="ltr">MIDI {note.midi}</span>
+            <input value={note.lyric} onChange={e=>updateNoteLyric(index,e.target.value)} placeholder="هجا / واژه" className="min-w-0 rounded-md border border-white/10 bg-[#15171C] px-2 py-2 text-sm"/>
+            <span className="text-left font-mono text-[#A4AAB6]" dir="ltr">{note.durationBeats.toFixed(2)} beat</span>
+          </div>)}
+        </div>
+      </div>}
+      <p className="text-[11px] leading-5 text-[#A4AAB6]">این نسخه ملودی را از فایل MIDI واقعی می‌خواند و نت‌ها را به هجاها وصل می‌کند؛ ملودی ساختگی یا پیش‌فرض به درخواست اضافه نمی‌شود.</p>
+      <button onClick={handleCreate} disabled={jobBusy || !enrollment || enrollment.status !== 'ready' || notes.length < 2} className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#E8A33D] px-4 py-3 text-sm font-semibold text-[#0E0F12] disabled:opacity-40">{jobBusy ? <Loader2 className="animate-spin" size={17}/> : <Wand2 size={17}/>}ساخت آواز با صدای من</button>
+    </section>
+
+    {job && <section className={panel}>
+      <h2 className="font-semibold">۳. پردازش و خروجی</h2>
+      <div className="flex items-center justify-between text-xs"><span>وضعیت: {job.status}</span><span>{Number.isFinite(job.progress) ? Math.round(job.progress || 0)+'%' : ''}</span></div>
+      {job.message && <p className="text-xs text-[#A4AAB6]">{job.message}</p>}
+      {job.progress !== undefined && <div className="h-2 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-[#E8A33D] transition-all" style={{width:Math.max(0,Math.min(100,job.progress))+'%'}}/></div>}
+      {audioUrl && <div className="space-y-3"><audio controls src={audioUrl} className="w-full"/><a href={audioUrl} download="rayan-vocal-only.wav" className="block rounded-lg border border-[#34B87E]/40 px-4 py-3 text-center text-sm text-[#34B87E]">دریافت فایل WAV صدای خواننده</a></div>}
+      {!terminal.has(job.status) && <button onClick={handleCancel} disabled={jobBusy} className="w-full rounded-lg border border-white/10 px-4 py-2 text-xs text-[#F4A6A6]">لغو پردازش</button>}
+    </section>}
+    {error && <div role="alert" className="rounded-lg border border-[#E05252]/40 bg-[#E05252]/10 p-3 text-xs leading-6 text-[#F4A6A6]">{error}</div>}
+  </div>;
+}
