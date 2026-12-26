@@ -593,34 +593,9 @@ export default function App() {
       nodes.musicPan = musicPan;
       nodes.pocketFilter = pocketFilter;
 
-      if (playWithBacking) {
-        if (arrangement.sourceMode === 'upload' && backingBuffer) {
-          const bOffset = arrangement.uploadStartOffset + offsetSec;
-          if (bOffset < backingBuffer.duration) {
-            const bSrc = ctx.createBufferSource();
-            bSrc.buffer = backingBuffer;
-            bSrc.connect(musicGain);
-            bSrc.start(startTime, bOffset);
-            nodes.backingSrc = bSrc;
-          }
-        } else if (arrangement.sourceMode === 'synth') {
-          const stepSec = 60 / Math.max(50, arrangement.bpm) / 4;
-          let nextStep = Math.floor(offsetSec / stepSec);
-          let nextStepTime = startTime;
-          seqTimerRef.current = window.setInterval(() => {
-            const c = audioCtxRef.current;
-            if (!c) return;
-            while (nextStepTime < c.currentTime + 0.12) {
-              triggerArrangementStep(c, musicGain, arrangement, nextStep, nextStepTime, stepSec);
-              const uiStep = ((nextStep % 16) + 16) % 16;
-              const delayMs = Math.max(0, (nextStepTime - c.currentTime) * 1000);
-              window.setTimeout(() => setCurrentStep(uiStep), delayMs);
-              nextStep++;
-              nextStepTime += stepSec;
-            }
-          }, 28);
-        }
-      }
+      // Playback is intentionally vocal-only. Arrangement playback is handled separately
+      // in the recording workflow; never inject a persisted or unrelated backing source here.
+      musicGain.gain.value = 0;
 
       playNodesRef.current = nodes;
       setIsPlaying(true);
