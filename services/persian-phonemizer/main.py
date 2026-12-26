@@ -32,7 +32,7 @@ def tokenize_text(text: str) -> list[str]:
 
     for character in text:
         category = unicodedata.category(character)
-        if category.startswith(("L", "M", "N")) or character == "\\u200c":
+        if category.startswith(("L", "M", "N")) or character == "\u200c":
             current.append(character)
         elif character.isspace():
             flush()
