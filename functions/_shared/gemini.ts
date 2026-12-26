@@ -84,8 +84,8 @@ export async function runGemini(
 
   try {
     const input = build(body);
-    const model = cleanText(env.GEMINI_MODEL, "gemini-2.5-flash", 100);
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    const model = cleanText(env.GEMINI_MODEL, "gemini-3.8-flash", 100);
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/interactions`;
     const upstream = await fetch(endpoint, {
       method: "POST",
       headers: {
@@ -93,21 +93,24 @@ export async function runGemini(
         "x-goog-api-key": env.GEMINI_API_KEY,
       },
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: input.system }] },
-        contents: [{ role: "user", parts: [{ text: input.prompt }] }],
-        generationConfig: {
-          responseMimeType: "application/json",
-          responseSchema: input.schema,
-          temperature: 0.75,
-          maxOutputTokens: 4096,
+        model,
+        input: input.prompt,
+        system_instruction: input.system,
+        generation_config: { thinking_level: "low" },
+        response_format: {
+          type: "text",
+          mime_type: "application/json",
+          schema: input.schema,
         },
+        store: false,
       }),
       signal: AbortSignal.timeout(55_000),
     });
 
     const payload = await upstream.json() as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> }; finishReason?: string }>;
-      promptFeedback?: { blockReason?: string };
+      output_text?: string;
+      status?: string;
+      steps?: Array<{ type?: string; content?: Array<{ type?: string; text?: string }> }>;
       error?: { message?: string; status?: string };
     };
 
@@ -124,14 +127,16 @@ export async function runGemini(
       }, status);
     }
 
-    const text = payload.candidates?.[0]?.content?.parts
-      ?.map((part) => part.text || "")
-      .join("")
-      .trim();
+    const outputText = payload.output_text || payload.steps
+      ?.filter((step) => step.type === "model_output")
+      .flatMap((step) => step.content || [])
+      .filter((part) => part.type === "text")
+      .map((part) => part.text || "")
+      .join("");
+    const text = outputText?.trim();
     if (!text) {
-      const reason = payload.promptFeedback?.blockReason || payload.candidates?.[0]?.finishReason;
       return jsonResponse(request, {
-        error: reason ? `Gemini پاسخی تولید نکرد: ${reason}` : "پاسخ خالی از Gemini دریافت شد.",
+        error: payload.status ? `Gemini پاسخ قابل‌استفاده نداد: ${payload.status}` : "پاسخ خالی از Gemini دریافت شد.",
       }, 502);
     }
 
