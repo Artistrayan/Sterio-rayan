@@ -30,6 +30,7 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
   const [tempo, setTempo] = useState(Math.max(40, Math.min(220, Math.round(bpm))));
   const [meter, setMeter] = useState<'4/4' | '6/8' | '3/4'>('4/4');
   const [notes, setNotes] = useState<SingingNote[]>([]);
+  const [syllableSequence, setSyllableSequence] = useState('');
   const [phonemization, setPhonemization] = useState<PersianPhonemization | null>(null);
   const [phonemizationBusy, setPhonemizationBusy] = useState(false);
   const [midiName, setMidiName] = useState('');
@@ -43,7 +44,7 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
   const auth: SingingAuth = useMemo(() => ({ getPersonalToken: () => personalToken }), [personalToken]);
   const personalStorageKey = 'rayan_singing_enrollment_v1_personal';
 
-  useEffect(() => { setLyrics(initialLyrics); setPhonemization(null); }, [initialLyrics]);
+  useEffect(() => { setLyrics(initialLyrics); setPhonemization(null); setSyllableSequence(''); setNotes(current => current.map(note => ({ ...note, lyric: '' }))); }, [initialLyrics]);
   useEffect(() => {
     if (!personalToken) { setCapabilities(null); return; }
     let active = true;
@@ -131,10 +132,11 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
         if (note.midi < 36 || note.midi > 96) throw new Error('محدوده نت MIDI باید بین C2 و C7 باشد؛ فایل به‌صورت خودکار تغییر داده نشد.');
         const durationBeats = note.durationTicks / ppq;
         if (!Number.isFinite(durationBeats) || durationBeats <= 0 || durationBeats > 16) throw new Error('مدت یکی از نت‌های MIDI خارج از محدوده مجاز است.');
-        return { midi: note.midi, durationBeats, lyric: lyricUnits[index] || '' };
+        return { midi: note.midi, durationBeats, lyric: '' };
       });
       if (parsed.length < 2) throw new Error('برای ساخت ملودی حداقل دو نت لازم است.');
       setNotes(parsed);
+      setSyllableSequence('');
       setMidiName(file.name);
       const signature = midi.header.timeSignatures[0]?.timeSignature;
       if (signature?.[0] === 6 && signature?.[1] === 8) setMeter('6/8');
@@ -160,6 +162,12 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
   const updatePhoneme = (index: number, ipa: string) => setPhonemization(current => current
     ? { ...current, tokens: current.tokens.map(token => token.index === index ? { ...token, ipa } : token) }
     : current);
+  const applySyllableSequence = () => {
+    const units = normalizePersianText(syllableSequence).replace(/[‐‑–—-]/gu, ' ').split(/\\s+/u).filter(Boolean);
+    if (units.length !== notes.length) return setError(`تعداد هجاها (${units.length}) باید دقیقاً با تعداد نت‌ها (${notes.length}) برابر باشد.`);
+    setNotes(current => current.map((note, index) => ({ ...note, lyric: units[index] })));
+    setError('');
+  };
   const updateNoteLyric = (index: number, lyric: string) => setNotes(current => current.map((note, i) => i === index ? { ...note, lyric } : note));
 
   const handleEnroll = async () => {
@@ -242,7 +250,7 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
 
     <section className={panel}>
       <div className="flex items-center gap-2"><FileMusic className="text-[#E8A33D]" size={19}/><h2 className="font-semibold">۲. شعر و ملودی</h2></div>
-      <label className="block space-y-1.5"><span className="text-xs text-[#A4AAB6]">متن کامل شعر فارسی</span><textarea value={lyrics} onChange={e=>{setLyrics(e.target.value);setPhonemization(null);}} rows={6} maxLength={6000} className={field} placeholder="متن شعر را وارد کن…"/></label>
+      <label className="block space-y-1.5"><span className="text-xs text-[#A4AAB6]">متن کامل شعر فارسی</span><textarea value={lyrics} onChange={e=>{setLyrics(e.target.value);setPhonemization(null);setSyllableSequence('');setNotes(current=>current.map(note=>({...note,lyric:''})));}} rows={6} maxLength={6000} className={field} placeholder="متن شعر را وارد کن…"/></label>
             <div className="space-y-2">
         <button type="button" onClick={handlePhonemize} disabled={phonemizationBusy || !lyrics.trim() || !capabilities?.phonemizerConfigured} className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#E8A33D]/40 px-4 py-3 text-sm text-[#E8A33D] disabled:opacity-40">
           {phonemizationBusy ? <Loader2 className="animate-spin" size={17}/> : <Wand2 size={17}/>}
@@ -270,6 +278,15 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
         <label className="space-y-1.5 text-xs text-[#A4AAB6]">سرعت (BPM)<input type="number" min={40} max={220} value={tempo} onChange={e=>setTempo(Math.max(40,Math.min(220,Number(e.target.value)||40)))} className={field}/></label>
         <label className="space-y-1.5 text-xs text-[#A4AAB6]">میزان<select value={meter} onChange={e=>setMeter(e.target.value as typeof meter)} className={field}><option>4/4</option><option>6/8</option><option>3/4</option></select></label>
       </div>
+      {notes.length > 0 && <div className="space-y-3 rounded-lg border border-white/10 bg-[#0E0F12] p-3">
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span className="font-semibold text-[#D8DCE4]">تطبیق دستی هجا با نت‌ها</span>
+          <span className="text-[#E8A33D]">{notes.length} نت</span>
+        </div>
+        <p className="text-[11px] leading-5 text-[#A4AAB6]">هجاها را به ترتیب اجرای نت‌ها وارد کن و با فاصله یا خط جدید جدا کن. برای هجایی که روی چند نت کشیده می‌شود، همان هجا را به تعداد نت‌ها تکرار کن. هیچ تقسیم حدسی روی نت‌ها انجام نمی‌شود.</p>
+        <textarea value={syllableSequence} onChange={e=>setSyllableSequence(e.target.value)} rows={3} className={field} placeholder="مثال: سا لا م ..."/>
+        <button type="button" onClick={applySyllableSequence} disabled={!syllableSequence.trim() || notes.length === 0} className="w-full rounded-lg border border-[#E8A33D]/40 px-3 py-2 text-xs text-[#E8A33D] disabled:opacity-40">اعمال هجاها به ترتیب روی نت‌ها</button>
+      </div>}
       {notes.length > 0 && <div className="space-y-2">
         <p className="text-xs text-[#A4AAB6]">تطبیق هجا با نت‌ها · هر ردیف را مطابق تلفظ و کشش واقعی اصلاح کن.</p>
         <div className="max-h-72 space-y-2 overflow-y-auto">
@@ -280,7 +297,7 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
           </div>)}
         </div>
       </div>}
-      <p className="text-[11px] leading-5 text-[#A4AAB6]">این نسخه ملودی را از فایل MIDI واقعی می‌خواند و نت‌ها را به هجاها وصل می‌کند؛ ملودی ساختگی یا پیش‌فرض به درخواست اضافه نمی‌شود.</p>
+      <p className="text-[11px] leading-5 text-[#A4AAB6]">ملودی از فایل MIDI واقعی خوانده می‌شود؛ تطبیق هجا با نت‌ها با ورودی دقیق تو انجام می‌شود و متن به‌صورت حدسی روی نت‌ها پخش نمی‌شود.</p>
       <button onClick={handleCreate} disabled={jobBusy || !capabilities?.inferenceReady || !enrollment || enrollment.status !== 'ready' || notes.length < 2} className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#E8A33D] px-4 py-3 text-sm font-semibold text-[#0E0F12] disabled:opacity-40">{jobBusy ? <Loader2 className="animate-spin" size={17}/> : <Wand2 size={17}/>}ساخت آواز با صدای من</button>
     </section>
 
