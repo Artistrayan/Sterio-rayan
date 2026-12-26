@@ -203,7 +203,7 @@ export function SingingLabView({ userEmail, userId, isAuthenticated, activeTakeI
     <section className={panel}>
       <div className="flex items-center gap-2"><FileMusic className="text-[#E8A33D]" size={19}/><h2 className="font-semibold">۲. شعر و ملودی</h2></div>
       <label className="block space-y-1.5"><span className="text-xs text-[#A4AAB6]">متن کامل شعر فارسی</span><textarea value={lyrics} onChange={e=>setLyrics(e.target.value)} rows={6} maxLength={6000} className={field} placeholder="متن شعر را وارد کن…"/></label>
-      <label className="block space-y-1.5"><span className="text-xs text-[#A4AAB6]">فایل ملودی MIDI</span><input type="file" accept=".mid,.midi,audio/midi" onChange={e=>{const f=e.target.files?.[0];if(f)void handleMidi(f);}} className="block w-full text-xs text-[#A4AAB6] file:ml-3 file:rounded-lg file:border-0 file:bg-[#292D36] file:px-3 file:py-2 file:text-[#F2F3F5]"/></label>
+      <label className="block space-y-1.5"><span className="text-xs text-[#A4AAB6]">فایل ملودی MIDI</span><input type="file" accept=".mid,.midi,audio/midi" onChange={e=>{const f=e.target.files?.[0];if(f)void handleMidi(f);e.currentTarget.value='';}} className="block w-full text-xs text-[#A4AAB6] file:ml-3 file:rounded-lg file:border-0 file:bg-[#292D36] file:px-3 file:py-2 file:text-[#F2F3F5]"/></label>
       {midiName && <p className="text-xs text-[#A4AAB6]">ترک ملودیک انتخاب‌شده از فایل: {midiName} · {notes.length} نت</p>}
       <div className="grid grid-cols-2 gap-3">
         <label className="space-y-1.5 text-xs text-[#A4AAB6]">سرعت (BPM)<input type="number" min={40} max={220} value={tempo} onChange={e=>setTempo(Math.max(40,Math.min(220,Number(e.target.value)||40)))} className={field}/></label>
