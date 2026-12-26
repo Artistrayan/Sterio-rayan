@@ -18,6 +18,7 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
+        disable: isCloudflarePreview,
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         // Preview deployments use a different origin and must not create a second installable app.
         // Keep the PWA manifest only on the canonical production hostname.
