@@ -7,6 +7,7 @@ import { LyricsView } from './components/LyricsView';
 import { MusicView } from './components/MusicView';
 import { VocalMixView } from './components/VocalMixView';
 import { MasterExportView } from './components/MasterExportView';
+import { SingingLabView } from './components/SingingLabView';
 import { observeFirebaseUser, signInWithGoogle, signOutFirebase } from './lib/firebaseAuth';
 import type { User } from 'firebase/auth';
 import type {
@@ -72,7 +73,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<StudioTab>(() => {
     try {
       const t = new URLSearchParams(window.location.search).get('tab');
-      if (t === 'record' || t === 'lyrics' || t === 'music' || t === 'vocal' || t === 'master') {
+      if (t === 'record' || t === 'lyrics' || t === 'music' || t === 'vocal' || t === 'singing' || t === 'master') {
         return t;
       }
     } catch {
@@ -1269,6 +1270,16 @@ export default function App() {
           
             musicalKey={arrangement.key}
             scale={arrangement.scale}/>
+        )}
+
+        {activeTab === 'singing' && (
+          <SingingLabView
+            userEmail={firebaseUser?.email || null}
+            isAuthenticated={Boolean(firebaseUser)}
+            activeTakeId={activeTakeId}
+            lyrics={lyrics}
+            bpm={arrangement.bpm}
+          />
         )}
 
         {activeTab === 'master' && (
