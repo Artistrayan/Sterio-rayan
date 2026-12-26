@@ -4,3 +4,4 @@ Output directory: dist
 
 Automatic production deployment is enabled for main-branch changes in src/, public/, index.html, package.json, vite.config.ts, tsconfig.json, and .cloudflare/.
 Deployment trigger revision: cloud-singing-lab-2026-12-26
+Production path allowlist synchronized with Cloudflare Pages project settings.
