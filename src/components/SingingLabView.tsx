@@ -3,12 +3,8 @@ import { Midi } from '@tonejs/midi';
 import { CheckCircle2, CloudUpload, FileAudio, FileMusic, Loader2, Music2, ShieldCheck, Trash2, Wand2 } from 'lucide-react';
 import { cancelSingingJob, createSingingJob, deleteVoiceEnrollment, downloadSingingVocal, enrollVoice, getSingingJob, getVoiceEnrollment, type SingingAuth, type SingingJob, type SingingNote } from '../lib/singingClient';
 import { loadTakeBlob } from '../audio/storage';
-import { getFirebaseIdToken } from '../lib/firebaseAuth';
 
 interface Props {
-  userEmail: string | null;
-  userId: string | null;
-  isAuthenticated: boolean;
   activeTakeId: string | null;
   lyrics: string;
   bpm: number;
@@ -18,8 +14,10 @@ const terminal = new Set(['succeeded', 'failed', 'cancelled', 'expired']);
 const panel = 'rounded-xl border border-white/[0.08] bg-[#15171C] p-5 space-y-4';
 const field = 'w-full rounded-lg border border-white/[0.1] bg-[#0E0F12] px-3 py-2.5 text-sm text-[#F2F3F5] focus:border-[#E8A33D] focus:outline-none';
 
-export function SingingLabView({ userEmail, userId, isAuthenticated, activeTakeId, lyrics: initialLyrics, bpm }: Props) {
+export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Props) {
   const [lyrics, setLyrics] = useState(initialLyrics);
+  const [personalToken, setPersonalToken] = useState(() => sessionStorage.getItem('rayan_singing_personal_token_v1') || '');
+  const [tokenDraft, setTokenDraft] = useState(() => sessionStorage.getItem('rayan_singing_personal_token_v1') || '');
   const [sample, setSample] = useState<Blob | null>(null);
   const [sampleName, setSampleName] = useState('');
   const [consent, setConsent] = useState(false);
@@ -36,22 +34,22 @@ export function SingingLabView({ userEmail, userId, isAuthenticated, activeTakeI
   const [loadingTake, setLoadingTake] = useState(false);
   const pollLock = useRef(false);
 
-  const auth: SingingAuth = useMemo(() => ({ getIdToken: getFirebaseIdToken }), []);
+  const auth: SingingAuth = useMemo(() => ({ getPersonalToken: () => personalToken }), [personalToken]);
+  const personalStorageKey = 'rayan_singing_enrollment_v1_personal';
 
   useEffect(() => { setLyrics(initialLyrics); }, [initialLyrics]);
   useEffect(() => {
-    if (!userId) { setEnrollment(null); return; }
+    if (!personalToken) { setEnrollment(null); return; }
     let active = true;
-    const storageKey = 'rayan_singing_enrollment_v1_' + userId;
-    const storedId = localStorage.getItem(storageKey);
+    const storedId = localStorage.getItem(personalStorageKey);
     if (!storedId) { setEnrollment(null); return; }
     getVoiceEnrollment(auth, storedId).then(value => {
       if (active) setEnrollment(value);
     }).catch(() => {
-      if (active) localStorage.removeItem(storageKey);
+      if (active) localStorage.removeItem(personalStorageKey);
     });
     return () => { active = false; };
-  }, [auth, userId]);
+  }, [auth, personalToken]);
   useEffect(() => {
     let alive = true;
     if (!activeTakeId) return;
@@ -138,7 +136,7 @@ export function SingingLabView({ userEmail, userId, isAuthenticated, activeTakeI
     try {
       const result = await enrollVoice(auth, sample, consent);
       setEnrollment(result);
-      if (userId) localStorage.setItem('rayan_singing_enrollment_v1_' + userId, result.enrollmentId);
+      localStorage.setItem(personalStorageKey, result.enrollmentId);
       if (result.status === 'queued' || result.status === 'processing') {
         const updated = await getVoiceEnrollment(auth, result.enrollmentId);
         setEnrollment(updated);
@@ -150,7 +148,7 @@ export function SingingLabView({ userEmail, userId, isAuthenticated, activeTakeI
   const handleDeleteEnrollment = async () => {
     if (!enrollment) return;
     setEnrollmentBusy(true); setError('');
-    try { await deleteVoiceEnrollment(auth, enrollment.enrollmentId); if (userId) localStorage.removeItem('rayan_singing_enrollment_v1_' + userId); setEnrollment(null); setJob(null); setAudioUrl(old => { if (old) URL.revokeObjectURL(old); return ''; }); }
+    try { await deleteVoiceEnrollment(auth, enrollment.enrollmentId); localStorage.removeItem(personalStorageKey); setEnrollment(null); setJob(null); setAudioUrl(old => { if (old) URL.revokeObjectURL(old); return ''; }); }
     catch (e) { setError(e instanceof Error ? e.message : 'حذف پروفایل صدا انجام نشد.'); }
     finally { setEnrollmentBusy(false); }
   };
@@ -176,19 +174,21 @@ export function SingingLabView({ userEmail, userId, isAuthenticated, activeTakeI
     finally { setJobBusy(false); }
   };
 
-  if (!isAuthenticated) return <section className={panel} dir="rtl">
-    <div className="flex items-center gap-2 text-[#E8A33D]"><ShieldCheck size={20}/><h1 className="font-semibold">آزمایشگاه آواز ابری</h1></div>
-    <p className="text-sm text-[#A4AAB6]">برای ثبت امن پروفایل صوتی و اجرای پردازش ابری، ابتدا با حساب گوگل وارد شو.</p>
+  if (!personalToken) return <section className={panel} dir="rtl">
+    <div className="flex items-center gap-2 text-[#E8A33D]"><ShieldCheck size={20}/><h1 className="font-semibold">دسترسی خصوصی آزمایشگاه آواز</h1></div>
+    <p className="text-sm leading-6 text-[#A4AAB6]">کلید خصوصی‌ای را که در زمان راه‌اندازی دریافت می‌کنی وارد کن. این کلید فقط تا پایان نشست فعلی مرورگر نگهداری می‌شود و در GitHub یا کد برنامه ذخیره نمی‌شود.</p>
+    <input type="password" autoComplete="off" value={tokenDraft} onChange={e=>setTokenDraft(e.target.value)} placeholder="کلید دسترسی شخصی" className={field} dir="ltr"/>
+    <button onClick={()=>{const value=tokenDraft.trim();if(value.length<32){setError('کلید دسترسی باید معتبر باشد.');return;}sessionStorage.setItem('rayan_singing_personal_token_v1',value);setPersonalToken(value);setError('');}} className="w-full rounded-lg bg-[#E8A33D] px-4 py-3 text-sm font-semibold text-[#0E0F12]">ذخیره کلید برای این نشست</button>
   </section>;
 
   return <div className="space-y-5" dir="rtl">
     <header className="space-y-2">
       <div className="flex items-center gap-2 text-[#E8A33D]"><Music2 size={22}/><h1 className="text-lg font-bold text-[#F2F3F5]">آزمایشگاه آواز با صدای خودم</h1></div>
-      <p className="text-sm text-[#A4AAB6]">حساب: {userEmail || 'گوگل'} · خروجی این مسیر فقط صدای خواننده است؛ بدون ساز و موسیقی.</p>
+      <p className="text-sm text-[#A4AAB6]">دسترسی: خصوصی · خروجی این مسیر فقط صدای خواننده است؛ بدون ساز و موسیقی.</p>
     </header>
 
     <section className={panel}>
-      <div className="flex items-center gap-2"><FileAudio className="text-[#E8A33D]" size={19}/><h2 className="font-semibold">۱. نمونه صدای صاحب حساب</h2></div>
+      <div className="flex items-center gap-2"><FileAudio className="text-[#E8A33D]" size={19}/><h2 className="font-semibold">۱. نمونه صدای صاحب پروفایل</h2></div>
       <p className="text-xs leading-6 text-[#A4AAB6]">یک نمونه گفتار واضح و بدون موسیقی انتخاب کن؛ یا از برداشت ضبط‌شده در همین دستگاه استفاده کن. فایل حداکثر ۱۵ مگابایت باشد.</p>
       <input type="file" accept="audio/*" onChange={e => { const file=e.target.files?.[0]; if(file){setSample(file);setSampleName(file.name);setEnrollment(null);} }} className="block w-full text-xs text-[#A4AAB6] file:ml-3 file:rounded-lg file:border-0 file:bg-[#292D36] file:px-3 file:py-2 file:text-[#F2F3F5]"/>
       {sampleName && <p className="text-xs text-[#D8DCE4]">نمونه انتخاب‌شده: {sampleName} {loadingTake ? '· در حال بارگذاری…' : ''}</p>}
