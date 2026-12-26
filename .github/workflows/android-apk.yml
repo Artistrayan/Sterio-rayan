@@ -103,12 +103,12 @@ jobs:
           version_code = int(os.environ["APP_VERSION_CODE"])
           version_name = os.environ["APP_VERSION_NAME"]
 
-          if not re.search(r'versionCode\\s+\\d+', source):
+          if not re.search(r'versionCode\s+\d+', source):
               raise SystemExit("Could not locate Android defaultConfig.versionCode")
-          source = re.sub(r'versionCode\\s+\\d+', f'versionCode {version_code}', source, count=1)
-          if not re.search(r'versionName\\s+["\\'][^"\\']+["\\']', source):
+          source = re.sub(r'versionCode\s+\d+', f'versionCode {version_code}', source, count=1)
+          if not re.search(r'versionName\s+["\'][^"\']+["\']', source):
               raise SystemExit("Could not locate Android defaultConfig.versionName")
-          source = re.sub(r'versionName\\s+["\\'][^"\\']+["\\']', f'versionName "{version_name}"', source, count=1)
+          source = re.sub(r'versionName\s+["\'][^"\']+["\']', f'versionName "{version_name}"', source, count=1)
 
           signing = '''
               release {
@@ -119,11 +119,11 @@ jobs:
               }
           '''
           if "signingConfigs {" not in source:
-              source = source.replace("    buildTypes {", "    signingConfigs {\\n" + signing + "    }\\n\\n    buildTypes {", 1)
+              source = source.replace("    buildTypes {", "    signingConfigs {\n" + signing + "    }\n\n    buildTypes {", 1)
           if "signingConfig signingConfigs.release" not in source:
               source = re.sub(
-                  r'(release\\s*\\{)',
-                  r'\\1\\n            signingConfig signingConfigs.release',
+                  r'(release\s*\{)',
+                  r'\1\n            signingConfig signingConfigs.release',
                   source,
                   count=1,
               )
@@ -145,7 +145,7 @@ jobs:
           ]
           for permission in permissions:
               if permission not in source:
-                  source = source.replace('<application', permission + '\\n    <application', 1)
+                  source = source.replace('<application', permission + '\n    <application', 1)
           manifest.write_text(source)
           ET.parse(manifest)
           PY
