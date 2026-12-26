@@ -1,0 +1,7 @@
+{
+  "appId": "com.artistrayan.steriorayan",
+  "appName": "رایان استریو",
+  "webDir": "dist",
+  "androidScheme": "https",
+  "cleartext": false
+}
