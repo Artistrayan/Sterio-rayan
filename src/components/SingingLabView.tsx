@@ -147,7 +147,7 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
 
   const handlePhonemize = async () => {
     if (!lyrics.trim()) return setError('ابتدا متن شعر فارسی را وارد کن.');
-    if (!capabilities?.providerConfigured) return setError('سرویس تلفظ فارسی هنوز به Worker متصل نشده است.');
+    if (!capabilities?.phonemizerConfigured) return setError('سرویس تلفظ فارسی هنوز متصل نشده است.');
     setPhonemizationBusy(true); setError('');
     try {
       const result = await phonemizePersianLyrics(auth, normalizePersianText(lyrics));
@@ -241,11 +241,11 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
       <div className="flex items-center gap-2"><FileMusic className="text-[#E8A33D]" size={19}/><h2 className="font-semibold">۲. شعر و ملودی</h2></div>
       <label className="block space-y-1.5"><span className="text-xs text-[#A4AAB6]">متن کامل شعر فارسی</span><textarea value={lyrics} onChange={e=>setLyrics(e.target.value)} rows={6} maxLength={6000} className={field} placeholder="متن شعر را وارد کن…"/></label>
             <div className="space-y-2">
-        <button type="button" onClick={handlePhonemize} disabled={phonemizationBusy || !lyrics.trim() || !capabilities?.providerConfigured} className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#E8A33D]/40 px-4 py-3 text-sm text-[#E8A33D] disabled:opacity-40">
+        <button type="button" onClick={handlePhonemize} disabled={phonemizationBusy || !lyrics.trim() || !capabilities?.phonemizerConfigured} className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#E8A33D]/40 px-4 py-3 text-sm text-[#E8A33D] disabled:opacity-40">
           {phonemizationBusy ? <Loader2 className="animate-spin" size={17}/> : <Wand2 size={17}/>}
           تحلیل تلفظ فارسی (IPA)
         </button>
-        {!capabilities?.providerConfigured && <p className="text-[11px] leading-5 text-[#A4AAB6]">این ابزار پس از اتصال سرویس خصوصی تلفظ فعال می‌شود.</p>}
+        {!capabilities?.phonemizerConfigured && <p className="text-[11px] leading-5 text-[#A4AAB6]">این ابزار پس از اتصال سرویس خصوصی تلفظ فعال می‌شود.</p>}
         {phonemization && <div className="space-y-2 rounded-lg border border-white/10 bg-[#0E0F12] p-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-semibold text-[#D8DCE4]">پیش‌نویس آوانویسی IPA</span>
