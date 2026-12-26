@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Midi } from '@tonejs/midi';
 import { CheckCircle2, CloudUpload, FileAudio, FileMusic, Loader2, Music2, ShieldCheck, Trash2, Wand2 } from 'lucide-react';
-import { cancelSingingJob, createSingingJob, deleteVoiceEnrollment, downloadSingingVocal, enrollVoice, getSingingCapabilities, getSingingJob, getVoiceEnrollment, type SingingAuth, type SingingCapabilities, type SingingJob, type SingingNote } from '../lib/singingClient';
+import { cancelSingingJob, createSingingJob, deleteVoiceEnrollment, downloadSingingVocal, enrollVoice, getSingingCapabilities, getSingingJob, getVoiceEnrollment, phonemizePersianLyrics, type PersianPhonemization, type SingingAuth, type SingingCapabilities, type SingingJob, type SingingNote } from '../lib/singingClient';
 import { loadTakeBlob } from '../audio/storage';
 import { normalizePersianText, splitPersianWords } from '../lib/persianText';
 import { PersianPairCapture } from './PersianPairCapture';
@@ -30,6 +30,8 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
   const [tempo, setTempo] = useState(Math.max(40, Math.min(220, Math.round(bpm))));
   const [meter, setMeter] = useState<'4/4' | '6/8' | '3/4'>('4/4');
   const [notes, setNotes] = useState<SingingNote[]>([]);
+  const [phonemization, setPhonemization] = useState<PersianPhonemization | null>(null);
+  const [phonemizationBusy, setPhonemizationBusy] = useState(false);
   const [midiName, setMidiName] = useState('');
   const [job, setJob] = useState<SingingJob | null>(null);
   const [jobBusy, setJobBusy] = useState(false);
@@ -143,6 +145,18 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
     } catch (e) { setErrorSafe(e instanceof Error ? e.message : 'خواندن فایل MIDI انجام نشد.'); }
   };
 
+  const handlePhonemize = async () => {
+    if (!lyrics.trim()) return setError('ابتدا متن شعر فارسی را وارد کن.');
+    if (!capabilities?.providerConfigured) return setError('سرویس تلفظ فارسی هنوز به Worker متصل نشده است.');
+    setPhonemizationBusy(true); setError('');
+    try {
+      const result = await phonemizePersianLyrics(auth, normalizePersianText(lyrics));
+      setPhonemization(result);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'تحلیل آوایی متن فارسی انجام نشد.');
+    } finally { setPhonemizationBusy(false); }
+  };
+
   const updateNoteLyric = (index: number, lyric: string) => setNotes(current => current.map((note, i) => i === index ? { ...note, lyric } : note));
 
   const handleEnroll = async () => {
@@ -226,6 +240,27 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
     <section className={panel}>
       <div className="flex items-center gap-2"><FileMusic className="text-[#E8A33D]" size={19}/><h2 className="font-semibold">۲. شعر و ملودی</h2></div>
       <label className="block space-y-1.5"><span className="text-xs text-[#A4AAB6]">متن کامل شعر فارسی</span><textarea value={lyrics} onChange={e=>setLyrics(e.target.value)} rows={6} maxLength={6000} className={field} placeholder="متن شعر را وارد کن…"/></label>
+            <div className="space-y-2">
+        <button type="button" onClick={handlePhonemize} disabled={phonemizationBusy || !lyrics.trim() || !capabilities?.providerConfigured} className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#E8A33D]/40 px-4 py-3 text-sm text-[#E8A33D] disabled:opacity-40">
+          {phonemizationBusy ? <Loader2 className="animate-spin" size={17}/> : <Wand2 size={17}/>}
+          تحلیل تلفظ فارسی (IPA)
+        </button>
+        {!capabilities?.providerConfigured && <p className="text-[11px] leading-5 text-[#A4AAB6]">این ابزار پس از اتصال سرویس خصوصی تلفظ فعال می‌شود.</p>}
+        {phonemization && <div className="space-y-2 rounded-lg border border-white/10 bg-[#0E0F12] p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-[#D8DCE4]">پیش‌نویس آوانویسی IPA</span>
+            <span className="text-[#E8A33D]">{phonemization.engine} · {phonemization.engineVersion}</span>
+          </div>
+          <p className="text-[11px] leading-5 text-[#A4AAB6]">این خروجی تلفظ واژه‌به‌واژه است؛ هجابندی خودکار ندارد و باید پیش از اتصال به نت‌ها بازبینی شود.</p>
+          <div className="max-h-52 space-y-1 overflow-y-auto">
+            {phonemization.tokens.filter(token => token.kind === 'word').map(token => <div key={token.index} className="grid grid-cols-[1fr_1.2fr] gap-3 border-b border-white/5 py-1.5 text-xs">
+              <span className="text-[#D8DCE4]">{token.text}</span>
+              <span className="text-left font-mono text-[#A4AAB6]" dir="ltr">{token.ipa || '—'}</span>
+            </div>)}
+          </div>
+          <span className="text-[10px] text-[#E8A33D]">وضعیت: نیازمند بازبینی انسانی</span>
+        </div>}
+      </div>
       <label className="block space-y-1.5"><span className="text-xs text-[#A4AAB6]">فایل ملودی MIDI</span><input type="file" accept=".mid,.midi,audio/midi" onChange={e=>{const f=e.target.files?.[0];if(f)void handleMidi(f);e.currentTarget.value='';}} className="block w-full text-xs text-[#A4AAB6] file:ml-3 file:rounded-lg file:border-0 file:bg-[#292D36] file:px-3 file:py-2 file:text-[#F2F3F5]"/></label>
       {midiName && <p className="text-xs text-[#A4AAB6]">ترک ملودیک انتخاب‌شده از فایل: {midiName} · {notes.length} نت</p>}
       <div className="grid grid-cols-2 gap-3">
