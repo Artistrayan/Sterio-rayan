@@ -42,6 +42,29 @@ export async function loadTakeBlob(id: string): Promise<Blob | null> {
   });
 }
 
+export async function listTakeBlobs(): Promise<Array<{ id: string; blob: Blob }>> {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_AUDIO, 'readonly');
+    const store = tx.objectStore(STORE_AUDIO);
+    const keysRequest = store.getAllKeys();
+    const valuesRequest = store.getAll();
+    tx.oncomplete = () => {
+      const entries: Array<{ id: string; blob: Blob }> = [];
+      const keys = keysRequest.result || [];
+      const values = valuesRequest.result || [];
+      for (let i = 0; i < keys.length; i++) {
+        const id = String(keys[i]);
+        const value = values[i];
+        if (value instanceof Blob && value.size > 0) entries.push({ id, blob: value });
+      }
+      resolve(entries);
+    };
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction aborted'));
+  });
+}
+
 export async function deleteTakeBlob(id: string): Promise<void> {
   const db = await openDb();
   return new Promise((resolve, reject) => {
