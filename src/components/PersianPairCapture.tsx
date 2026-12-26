@@ -53,6 +53,7 @@ export function PersianPairCapture() {
   const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState('');
   const [manifestUrl, setManifestUrl] = useState('');
+  const [manifestBlob, setManifestBlob] = useState<Blob | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<BlobPart[]>([]);
@@ -229,7 +230,7 @@ export function PersianPairCapture() {
         processing: { upload: 'not_performed', training: 'not_performed' },
       };
       const blob = new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' });
-      await saveOrShareAudioFile(blob, 'rayan-persian-pair-manifest.json', 'مشخصات جفت صوتی رایان');
+      setManifestBlob(blob);
       const url = URL.createObjectURL(blob);
       setManifestUrl(previous => {
         if (previous) URL.revokeObjectURL(previous);
@@ -283,7 +284,7 @@ export function PersianPairCapture() {
       {speechQuality!.report.passed && singingQuality!.report.passed ? 'هر دو فایل از آزمون‌های عددی اولیه عبور کرده‌اند؛ بازبینی شنیداری هنوز لازم است.' : 'حداقل یکی از فایل‌ها از آزمون کیفیت عبور نکرده است؛ نتیجه در JSON ثبت می‌شود.'}
     </p>}
     <button onClick={() => void downloadManifest()} disabled={!speech || !singing || !!recording || !consentAt} className="w-full rounded-lg border border-[#34B87E]/40 px-3 py-2.5 text-xs font-semibold text-[#34B87E] disabled:opacity-40">آماده‌سازی فایل مشخصات جفت صوتی (JSON)</button>
-    {manifestUrl && <a href={manifestUrl} download="rayan-persian-pair-manifest.json" className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#34B87E]/10 px-3 py-3 text-xs font-semibold text-[#34B87E]"><Download size={15}/>اکنون دریافت فایل JSON</a>}
+    {manifestUrl && <><button type="button" onClick={() => manifestBlob && void saveOrShareAudioFile(manifestBlob, 'rayan-persian-pair-manifest.json', 'مشخصات جفت صوتی رایان').catch(cause => setError(cause instanceof Error ? cause.message : 'ذخیره فایل JSON انجام نشد.'))} className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#34B87E]/10 px-3 py-3 text-xs font-semibold text-[#34B87E]"><Download size={15}/>ذخیره فایل JSON در گوشی</button><a href={manifestUrl} download="rayan-persian-pair-manifest.json" className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#34B87E]/30 px-3 py-2 text-xs font-semibold text-[#34B87E]">دریافت مستقیم JSON (مرورگر)</a></>}
     <p className="text-[10px] leading-5 text-[#A4AAB6]">آزمون‌ها شامل مدت، نرخ نمونه‌برداری، تک‌کاناله‌بودن، شدت سیگنال، کلیپ‌شدن و نسبت سکوت‌اند. عبور از آزمون عددی به‌تنهایی به معنی تأیید کیفیت شنیداری یا آماده‌بودن برای آموزش نیست.</p>
     {error && <p role="alert" className="text-xs leading-5 text-[#F4A6A6]">{error}</p>}
   </section>;
