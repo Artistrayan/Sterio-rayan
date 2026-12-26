@@ -23,36 +23,20 @@ async function firebaseKeys() {
   jwksCache = { keys: data.keys || [], expiresAt: Date.now() + 50 * 60 * 1000 };
   return jwksCache.keys;
 }
+function constantTimeEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
 async function authenticate(request, env) {
-  const projectId = env.FIREBASE_PROJECT_ID?.trim();
-  if (!projectId) return { error: json({ error: "احراز هویت سرویس هنوز پیکربندی نشده است.", code: "AUTH_NOT_CONFIGURED" }, 503) };
-  const header = request.headers.get("Authorization") || "";
-  const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
-  if (!token || token.length > 12000) return { error: json({ error: "برای این عملیات باید وارد حساب کاربری شوی.", code: "AUTH_REQUIRED" }, 401) };
-  try {
-    const parts = token.split(".");
-    if (parts.length !== 3) throw new Error("BAD_TOKEN");
-    const headerPart = decodeJson(parts[0]);
-    const claims = decodeJson(parts[1]);
-    if (headerPart.alg !== "RS256" || typeof headerPart.kid !== "string") throw new Error("BAD_ALGORITHM");
-    const now = Math.floor(Date.now() / 1000);
-    if (claims.aud !== projectId || claims.iss !== `https://securetoken.google.com/${projectId}` ||
-        typeof claims.sub !== "string" || !claims.sub || claims.sub.length > 128 ||
-        !Number.isFinite(claims.exp) || claims.exp <= now ||
-        !Number.isFinite(claims.iat) || claims.iat > now + 60 ||
-        !Number.isFinite(claims.auth_time) || claims.auth_time > now + 60) throw new Error("BAD_CLAIMS");
-    const jwk = (await firebaseKeys()).find((key) => key.kid === headerPart.kid);
-    if (!jwk) { jwksCache.expiresAt = 0; throw new Error("UNKNOWN_KEY"); }
-    const publicKey = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
-    const valid = await crypto.subtle.verify(
-      "RSASSA-PKCS1-v1_5", publicKey, decodePart(parts[2]),
-      new TextEncoder().encode(`${parts[0]}.${parts[1]}`),
-    );
-    if (!valid) throw new Error("BAD_SIGNATURE");
-    return { uid: claims.sub };
-  } catch {
-    return { error: json({ error: "نشست ورود معتبر نیست یا منقضی شده است؛ دوباره وارد شو.", code: "AUTH_INVALID" }, 401) };
+  const expected = env.SINGING_PERSONAL_ACCESS_TOKEN?.trim();
+  if (!expected || expected.length < 32) return { error: json({ error: "کلید دسترسی شخصی در Worker پیکربندی نشده است.", code: "PERSONAL_ACCESS_NOT_CONFIGURED" }, 503) };
+  const token = request.headers.get("X-Rayan-Personal-Token") || "";
+  if (!token || token.length > 256 || !constantTimeEqual(token, expected)) {
+    return { error: json({ error: "کلید دسترسی شخصی معتبر نیست.", code: "PERSONAL_ACCESS_DENIED" }, 401) };
   }
+  return { uid: "rayan-personal" };
 }
 function providerConfig(env) {
   const base = env.SINGING_GPU_URL?.trim();
