@@ -1274,9 +1274,6 @@ export default function App() {
 
         {activeTab === 'singing' && (
           <SingingLabView
-            userEmail={firebaseUser?.email || null}
-            userId={firebaseUser?.uid || null}
-            isAuthenticated={Boolean(firebaseUser)}
             activeTakeId={activeTakeId}
             lyrics={lyrics}
             bpm={arrangement.bpm}
