@@ -53,3 +53,20 @@ test("accepts the configured personal token and then checks provider configurati
   assert.equal(response.status, 503);
   assert.equal((await response.json()).code, "SINGING_ENGINE_UNAVAILABLE");
 });
+
+
+test("reports honest capability status without requiring a configured GPU provider", async () => {
+  const token = "capability-test-token-value-at-least-32-characters";
+  const request = new Request("https://worker.example/api/v1/singing/capabilities", {
+    headers: { "X-Rayan-Personal-Token": token },
+  });
+  const response = await handleSingingRequest(request, {
+    SINGING_PERSONAL_ACCESS_TOKEN: token,
+  }, new URL(request.url));
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.equal(payload.providerConfigured, false);
+  assert.equal(payload.inferenceReady, false);
+  assert.equal(payload.language.status, "not_verified");
+  assert.equal(payload.output.accompaniment, false);
+});
