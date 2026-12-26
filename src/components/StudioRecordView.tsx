@@ -390,7 +390,7 @@ export function StudioRecordView({
       <section className="flex flex-col gap-3 rounded-xl border border-[#E8A33D]/25 bg-[#15171C] p-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-sm font-semibold text-[#F2F3F5]">منبع صدای هنگام ضبط</h2>
-          <p className="mt-1 text-xs leading-5 text-[#A4AAB6]">پیش‌فرض ضبط فقط با میکروفون و بدون موسیقی است؛ برای همراهی سازها گزینه ضبط همراه موسیقی را روشن کن.</p>
+          <p className="mt-1 text-xs leading-5 text-[#A4AAB6]">حالت پیش‌فرض: ضبط تمیز میکروفون. برای شنیدن سازها هنگام ضبط، گزینه ضبط همراه موسیقی را فعال کن.</p>
         </div>
         <label className="inline-flex cursor-pointer items-center gap-3 rounded-lg border border-white/10 bg-[#0E0F12] px-3 py-2.5 text-xs text-[#F2F3F5]">
           <input type="checkbox" checked={recordWithBacking} onChange={onToggleRecordWithBacking} disabled={isRecording || isCountingIn} className="h-4 w-4 accent-[#E8A33D]" />
