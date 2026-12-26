@@ -31,29 +31,73 @@ async function blobToBase64(blob: Blob): Promise<string> {
   });
 }
 
+async function convertAudioToWav(source: Blob): Promise<Blob> {
+  const context = new AudioContext();
+  try {
+    const audio = await context.decodeAudioData(await source.arrayBuffer());
+    const channels = Math.max(1, Math.min(2, audio.numberOfChannels));
+    const frames = audio.length;
+    const bytesPerSample = 2;
+    const dataBytes = frames * channels * bytesPerSample;
+    const buffer = new ArrayBuffer(44 + dataBytes);
+    const view = new DataView(buffer);
+    const writeText = (offset: number, value: string) => {
+      for (let i = 0; i < value.length; i++) view.setUint8(offset + i, value.charCodeAt(i));
+    };
+    writeText(0, 'RIFF');
+    view.setUint32(4, 36 + dataBytes, true);
+    writeText(8, 'WAVE');
+    writeText(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, channels, true);
+    view.setUint32(24, audio.sampleRate, true);
+    view.setUint32(28, audio.sampleRate * channels * bytesPerSample, true);
+    view.setUint16(32, channels * bytesPerSample, true);
+    view.setUint16(34, 16, true);
+    writeText(36, 'data');
+    view.setUint32(40, dataBytes, true);
+    const channelData = Array.from({ length: channels }, (_, index) => audio.getChannelData(index));
+    let offset = 44;
+    for (let frame = 0; frame < frames; frame++) {
+      for (let channel = 0; channel < channels; channel++) {
+        const sample = Math.max(-1, Math.min(1, channelData[channel][frame]));
+        view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+        offset += bytesPerSample;
+      }
+    }
+    return new Blob([buffer], { type: 'audio/wav' });
+  } finally {
+    await context.close();
+  }
+}
+
 async function saveOrShareAudioFile(blob: Blob, filename: string, title: string): Promise<string> {
-  const mimeType = blob.type || 'application/octet-stream';
-  const file = new File([blob], filename, { type: mimeType });
+  const isAudio = blob.type.startsWith('audio/');
+  const exportBlob = isAudio ? await convertAudioToWav(blob) : blob;
+  const exportName = isAudio ? filename.replace(/\\.(webm|m4a|mp4|ogg|opus|wav)$/i, '.wav') : filename;
+  const mimeType = isAudio ? 'audio/wav' : (exportBlob.type || 'application/octet-stream');
+  const file = new File([exportBlob], exportName, { type: mimeType });
   if (Capacitor.isNativePlatform()) {
-    const dataBase64 = await blobToBase64(blob);
-    const saved = await RayanDownload.saveFile({ filename, mimeType, dataBase64 });
-    return `فایل در پوشه ${saved.location} ذخیره شد.`;
+    const dataBase64 = await blobToBase64(exportBlob);
+    const saved = await RayanDownload.saveFile({ filename: exportName, mimeType, dataBase64 });
+    return `فایل صوتی WAV در پوشه ${saved.location} ذخیره شد.`;
   }
   if (typeof navigator.share === 'function' && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
     await navigator.share({ title, files: [file] });
-    return 'پنجره اشتراک‌گذاری فایل باز شد.';
+    return isAudio ? 'فایل صوتی WAV برای ذخیره یا اشتراک‌گذاری آماده شد.' : 'پنجره اشتراک‌گذاری فایل باز شد.';
   }
-  const url = URL.createObjectURL(blob);
+  const url = URL.createObjectURL(exportBlob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = filename;
+  link.download = exportName;
   link.target = '_blank';
   link.rel = 'noopener';
   document.body.appendChild(link);
   link.click();
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 60000);
-  return 'درخواست دریافت فایل به مرورگر ارسال شد.';
+  return isAudio ? 'درخواست دریافت فایل صوتی WAV به مرورگر ارسال شد.' : 'درخواست دریافت فایل به مرورگر ارسال شد.';
 }
 
 function chooseMimeType(): string {
@@ -233,8 +277,7 @@ export function PersianPairCapture() {
     try {
       setError('');
       setNotice('');
-      const extension = take.mimeType.includes('mp4') ? 'm4a' : 'webm';
-      const result = await saveOrShareAudioFile(take.blob, 'rayan-fa-' + kind + '.' + extension, kind === 'speech' ? 'نمونه گفتار فارسی' : 'نمونه آواز فارسی');
+      const result = await saveOrShareAudioFile(take.blob, 'rayan-fa-' + kind + '.wav', kind === 'speech' ? 'نمونه گفتار فارسی' : 'نمونه آواز فارسی');
       setNotice(result);
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'ذخیره یا اشتراک‌گذاری فایل انجام نشد.'); }
   };
@@ -257,8 +300,9 @@ export function PersianPairCapture() {
         text_normalized: normalizePersianText(text),
         recordings: {
           speech: {
-            file: speech.mimeType.includes('mp4') ? 'rayan-fa-speech.m4a' : 'rayan-fa-speech.webm',
-            mime_type: speech.mimeType,
+            file: 'rayan-fa-speech.wav',
+            mime_type: 'audio/wav',
+            source_mime_type: speech.mimeType,
             sample_rate_hz: speechInfo.sampleRateHz,
             channels: speechInfo.channels,
             duration_ms: speechInfo.durationMs,
@@ -269,8 +313,9 @@ export function PersianPairCapture() {
             quality: speechInfo.report,
           },
           singing: {
-            file: singing.mimeType.includes('mp4') ? 'rayan-fa-singing.m4a' : 'rayan-fa-singing.webm',
-            mime_type: singing.mimeType,
+            file: 'rayan-fa-singing.wav',
+            mime_type: 'audio/wav',
+            source_mime_type: singing.mimeType,
             sample_rate_hz: singingInfo.sampleRateHz,
             channels: singingInfo.channels,
             duration_ms: singingInfo.durationMs,
