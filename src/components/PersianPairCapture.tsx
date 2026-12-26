@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Download, Mic, Square, ShieldCheck } from 'lucide-react';
 import { normalizePersianText } from '../lib/persianText';
+import { clearPersistedPairCapture, loadPersistedPairCapture, savePersistedPairCapture } from '../audio/persianPairStorage';
 import { Capacitor } from '@capacitor/core';
 import { assessAudioQuality, AUDIO_QUALITY_ISSUE_LABELS, type AudioQualityMetrics, type AudioQualityReport } from '../lib/audioQuality';
 
@@ -9,7 +10,7 @@ type SavedTake = { blob: Blob; url: string; mimeType: string; durationMs: number
 type InspectedTake = AudioQualityMetrics & { report: AudioQualityReport };
 const card = 'rounded-lg border border-white/10 bg-[#0E0F12] p-3 space-y-3';
 const button = 'rounded-lg px-3 py-2 text-xs font-semibold disabled:opacity-40';
-const MAX_RECORDING_MS = 30_000;
+const MAX_RECORDING_MS = 120_000;
 
 async function saveOrShareAudioFile(blob: Blob, filename: string, title: string): Promise<void> {
   const file = new File([blob], filename, { type: blob.type || 'application/octet-stream' });
@@ -52,6 +53,7 @@ export function PersianPairCapture() {
   const [singingQuality, setSingingQuality] = useState<InspectedTake | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState('');
+  const [storageReady, setStorageReady] = useState(false);
   const [manifestUrl, setManifestUrl] = useState('');
   const [manifestBlob, setManifestBlob] = useState<Blob | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -60,6 +62,41 @@ export function PersianPairCapture() {
   const startedAtRef = useRef(0);
   const timerRef = useRef<number | null>(null);
   const urlsRef = useRef<string[]>([]);
+
+  useEffect(() => {
+    let alive = true;
+    loadPersistedPairCapture().then(async saved => {
+      if (!alive || !saved) return;
+      setText(saved.text || '');
+      setConsentAt(saved.consentAt || null);
+      setConsent(!!saved.consentAt);
+      for (const kind of ['speech', 'singing'] as const) {
+        const take = saved[kind];
+        if (!take?.blob?.size) continue;
+        const url = URL.createObjectURL(take.blob);
+        urlsRef.current.push(url);
+        const restored = { ...take, url };
+        if (kind === 'speech') setSpeech(restored); else setSinging(restored);
+        try {
+          const quality = await inspectAudio(restored);
+          if (!alive) return;
+          if (kind === 'speech') setSpeechQuality(quality); else setSingingQuality(quality);
+        } catch { /* Human review remains required if a browser cannot decode this format. */ }
+      }
+    }).catch(() => {
+      if (alive) setError('ذخیره محلی در دسترس نیست؛ فضای ذخیره‌سازی مرورگر را بررسی کن.');
+    }).finally(() => { if (alive) setStorageReady(true); });
+    return () => { alive = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!storageReady) return;
+    void savePersistedPairCapture({
+      text, consentAt,
+      speech: speech ? { blob: speech.blob, mimeType: speech.mimeType, durationMs: speech.durationMs } : null,
+      singing: singing ? { blob: singing.blob, mimeType: singing.mimeType, durationMs: singing.durationMs } : null,
+    }).catch(() => setError('ذخیره دائمی ضبط‌ها ناموفق بود؛ فضای خالی گوشی را بررسی کن.'));
+  }, [storageReady, text, consentAt, speech, singing]);
 
   useEffect(() => () => {
     if (timerRef.current !== null) window.clearInterval(timerRef.current);
@@ -255,13 +292,14 @@ export function PersianPairCapture() {
   const pairReady = !!speech && !!singing && !!speechQuality && !!singingQuality;
   return <section className={card} dir="rtl">
     <div className="flex items-center gap-2 text-[#E8A33D]"><Mic size={17}/><h3 className="text-sm font-semibold text-[#F2F3F5]">ضبط جفت گفتار و آواز فارسی</h3></div>
-    <p className="text-xs leading-6 text-[#A4AAB6]">برای آموزش رفتار آواز فارسی، دو برداشت با دقیقاً یک متن لازم است: یک‌بار طبیعی صحبت کن و بار دوم همان متن را بخوان. ضبط‌ها فقط در همین مرورگر می‌مانند و هیچ فایلی آپلود نمی‌شود. هر برداشت حداکثر ۳۰ ثانیه است.</p>
+    <p className="text-xs leading-6 text-[#A4AAB6]">برای آموزش رفتار آواز فارسی، دو برداشت با دقیقاً یک متن لازم است: یک‌بار طبیعی صحبت کن و بار دوم همان متن را بخوان. ضبط‌ها فقط در همین مرورگر می‌مانند و هیچ فایلی آپلود نمی‌شود. هر برداشت حداکثر ۱۲۰ ثانیه است. فایل‌ها به‌صورت خودکار در حافظه محلی همین دستگاه ذخیره می‌شوند و با خروج از این بخش باقی می‌مانند.</p>
     <textarea disabled={!!recording} value={text} onChange={event => {
       const next = event.target.value;
       if (normalizePersianText(next) !== normalizePersianText(text)) {
         if (speech?.url) URL.revokeObjectURL(speech.url);
         if (singing?.url) URL.revokeObjectURL(singing.url);
-        setSpeech(null); setSinging(null); setSpeechQuality(null); setSingingQuality(null);
+        setSpeech(null); setSinging(null); setSpeechQuality(null); setSingingQuality(null); setManifestBlob(null); setManifestUrl(previous => { if (previous) URL.revokeObjectURL(previous); return ''; });
+        void clearPersistedPairCapture().catch(() => setError('پاک‌سازی برداشت‌های قبلی از حافظه محلی ناموفق بود.'));
       }
       setText(next);
     }} rows={3} maxLength={1200} className="w-full rounded-lg border border-white/10 bg-[#15171C] p-3 text-sm text-[#F2F3F5]" placeholder="متن کوتاه فارسی را وارد کن؛ همین متن را ابتدا بگو و سپس آواز بخوان…"/>
