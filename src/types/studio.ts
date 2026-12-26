@@ -195,3 +195,20 @@ export interface VoiceProfilePreset {
   category: 'polish' | 'gender' | 'style';
   patch: Partial<VocalSettings>;
 }
+
+
+export interface AiSongDraft {
+  title: string;
+  transcript: string;
+  lyrics: string;
+  genre: string;
+  mood: string;
+  bpm: number;
+  key: MusicalKey;
+  scale: ScaleType;
+  meter: '4/4' | '6/8';
+  chordDegrees: number[];
+  drums: DrumPattern;
+  vocalSettings: Partial<VocalSettings>;
+  songPrompt: string;
+}
