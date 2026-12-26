@@ -55,6 +55,8 @@ interface StudioRecordViewProps {
   activeTakeId: string | null;
   activeTakeBuffer: AudioBuffer | null;
   recordWithBacking: boolean;
+  playWithBacking: boolean;
+  onTogglePlayWithBacking: () => void;
   onToggleRecord: () => void;
   onToggleRecordWithBacking: () => void;
   onToggleTestMic: () => void;
@@ -102,6 +104,8 @@ export function StudioRecordView({
   activeTakeBuffer,
   recordWithBacking,
   onToggleRecordWithBacking,
+  playWithBacking,
+  onTogglePlayWithBacking,
   onToggleRecord,
   onToggleTestMic,
   onToggleLiveMonitor,
@@ -398,6 +402,20 @@ export function StudioRecordView({
         </label>
         <span className={`text-[11px] font-medium ${recordWithBacking ? 'text-[#E8A33D]' : 'text-[#34B87E]'}`}>
           {recordWithBacking ? 'موسیقی هنگام ضبط روشن' : 'ضبط صدای خام · بدون موسیقی'}
+        </span>
+      </section>
+
+      <section className="flex flex-col gap-3 rounded-xl border border-white/[0.08] bg-[#15171C] p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-sm font-semibold text-[#F2F3F5]">منبع صدای هنگام پخش</h2>
+          <p className="mt-1 text-xs leading-5 text-[#A4AAB6]">به‌صورت پیش‌فرض فقط صدای برداشت پخش می‌شود. برای شنیدن تنظیم موسیقی در کنار آواز، این گزینه را روشن کن.</p>
+        </div>
+        <label className="inline-flex cursor-pointer items-center gap-3 rounded-lg border border-white/10 bg-[#0E0F12] px-3 py-2.5 text-xs text-[#F2F3F5]">
+          <input type="checkbox" checked={playWithBacking} onChange={onTogglePlayWithBacking} disabled={isPlaying} className="h-4 w-4 accent-[#E8A33D]" />
+          پخش همراه موسیقی
+        </label>
+        <span className={`text-[11px] font-medium ${playWithBacking ? 'text-[#E8A33D]' : 'text-[#34B87E]'}`}>
+          {playWithBacking ? 'موسیقی هنگام پخش روشن' : 'پخش صدای ضبط‌شده به‌تنهایی'}
         </span>
       </section>
 
