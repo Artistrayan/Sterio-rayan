@@ -43,7 +43,6 @@ import {
 } from './audio/dspEngine';
 import {
   playMetronomeClick,
-  triggerArrangementStep,
 } from './audio/backingSynth';
 import {
   createLiveMonitorEngine,
@@ -128,7 +127,6 @@ export default function App() {
 
   // Transport & Live Audio States
   const [isRecording, setIsRecording] = useState(false);
-  const [recordWithBacking, setRecordWithBacking] = useState(false);
   const [isTestingMic, setIsTestingMic] = useState(false);
   const [isCountingIn, setIsCountingIn] = useState(false);
   const [countInValue, setCountInValue] = useState(3);
@@ -693,7 +691,9 @@ export default function App() {
       if (!micStreamRef.current) {
         const stream = await navigator.mediaDevices.getUserMedia({
           audio: {
-            echoCancellation: !enableMonitor,
+            // Always request acoustic echo cancellation: live monitor is output-only and
+            // must not be re-captured by the microphone on phone speakers.
+            echoCancellation: true,
             noiseSuppression: false,
             autoGainControl: false,
           },
@@ -810,35 +810,8 @@ export default function App() {
     const stream = micStreamRef.current;
     if (!stream) return;
 
-    // Backing playback is opt-in. Default recording captures a clean vocal take.
-    if (recordWithBacking && arrangement.sourceMode === 'upload' && backingBuffer) {
-      const bSrc = ctx.createBufferSource();
-      bSrc.buffer = backingBuffer;
-      const g = ctx.createGain();
-      g.gain.value = mixer.musicGain * 0.65;
-      bSrc.connect(g);
-      g.connect(ctx.destination);
-      bSrc.start(ctx.currentTime, Math.max(0, arrangement.uploadStartOffset));
-      playNodesRef.current.backingSrc = bSrc;
-    } else if (recordWithBacking) {
-      const stepSec = 60 / Math.max(50, arrangement.bpm) / 4;
-      const g = ctx.createGain();
-      g.gain.value = mixer.musicGain * 0.52;
-      g.connect(ctx.destination);
-      let nextStep = 0;
-      let nextStepTime = ctx.currentTime + 0.05;
-      seqTimerRef.current = window.setInterval(() => {
-        const c = audioCtxRef.current;
-        if (!c) return;
-        while (nextStepTime < c.currentTime + 0.12) {
-          triggerArrangementStep(c, g, arrangement, nextStep, nextStepTime, stepSec);
-          const uiStep = ((nextStep % 16) + 16) % 16;
-          window.setTimeout(() => setCurrentStep(uiStep), Math.max(0, (nextStepTime - c.currentTime) * 1000));
-          nextStep++;
-          nextStepTime += stepSec;
-        }
-      }, 28);
-    }
+    // Vocal takes are microphone-only. The 16-step sequencer and uploaded backing
+    // are never started by the recording path; they remain available in Music Studio.
 
     const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
       ? 'audio/webm;codecs=opus'
@@ -849,10 +822,6 @@ export default function App() {
       if (e.data.size > 0) recordedChunksRef.current.push(e.data);
     };
     recorder.onstop = async () => {
-      window.clearInterval(seqTimerRef.current);
-      try { playNodesRef.current.backingSrc?.stop(); } catch {}
-      setCurrentStep(-1);
-
       const blob = new Blob(recordedChunksRef.current, { type: recorder.mimeType || 'audio/webm' });
       try {
         const decodeCtx = await ensureCtx();
@@ -890,12 +859,9 @@ export default function App() {
     setPitchHistory([]);
   }, [
     arrangement,
-    backingBuffer,
     ensureCtx,
     isTestingMic,
     liveMonitorEnabled,
-    mixer.musicGain,
-    recordWithBacking,
     songTitle,
     startMicPipeline,
     stopMicPipeline,
@@ -1214,8 +1180,6 @@ export default function App() {
             takes={takes}
             activeTakeId={activeTakeId}
             activeTakeBuffer={activeTakeBuffer}
-            recordWithBacking={recordWithBacking}
-            onToggleRecordWithBacking={() => setRecordWithBacking((value) => !value)}
             onToggleRecord={handleToggleRecord}
             onToggleTestMic={handleToggleTestMic}
             onToggleLiveMonitor={handleToggleLiveMonitor}
