@@ -1,3 +1,5 @@
 Cloudflare Pages production deployment trigger.
 Build command: npm run build
 Output directory: dist
+
+Automatic production deployment is enabled for main-branch changes in src/, public/, index.html, package.json, vite.config.ts, tsconfig.json, and .cloudflare/.
