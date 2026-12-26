@@ -13,7 +13,7 @@
     "android:sync": "cap sync android",
     "test:worker": "node --test cloudflare/singing-control-plane.test.js",
     "test:persian": "tsx --test src/lib/persianText.test.ts",
-    "test": "npm run test:persian && npm run test:audio-quality && npm run test:syllable-alignment && npm run test:worker",
+    "test": "npm run test:persian && npm run test:audio-quality && npm run test:syllable-alignment && npm run test:persian-phonemizer && npm run test:worker",
     "test:audio-quality": "tsx --test src/lib/audioQuality.test.ts"
   },
   "dependencies": {
@@ -29,7 +29,8 @@
     "@capacitor/core": "^7.4.3",
     "@capacitor/android": "^7.4.3",
     "firebase": "^12.0.0",
-    "@tonejs/midi": "^2.0.28"
+    "@tonejs/midi": "^2.0.28",
+    "@spelling-creator/spellophone": "0.2.1"
   },
   "devDependencies": {
     "@types/express": "^4.17.21",
