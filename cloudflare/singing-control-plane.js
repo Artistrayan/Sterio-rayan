@@ -29,6 +29,16 @@ function providerConfig(env) {
     return { base: url.toString().replace(/\/$/, ""), secret };
   } catch { return null; }
 }
+function phonemizerConfig(env) {
+  const base = env.PERSIAN_PHONEMIZER_URL?.trim();
+  const secret = env.PERSIAN_PHONEMIZER_SERVICE_TOKEN?.trim();
+  if (!base || !secret) return null;
+  try {
+    const url = new URL(base);
+    if (url.protocol !== "https:") return null;
+    return { base: url.toString().replace(/\/$/, ""), secret };
+  } catch { return null; }
+}
 async function callGpu(config, path, method, ownerId, body, contentType) {
   const headers = new Headers({
     Authorization: `Bearer ${config.secret}`,
@@ -108,11 +118,13 @@ export async function handleSingingRequest(request, env, url) {
   const auth = await authenticate(request, env);
   if (auth.error) return auth.error;
   const config = providerConfig(env);
+  const phonemizer = phonemizerConfig(env);
   if (path === "/api/v1/singing/capabilities" && request.method === "GET") {
     return json({
       service: "rayan-singing",
       access: "private",
       providerConfigured: Boolean(config),
+      phonemizerConfigured: Boolean(phonemizer),
       inferenceReady: false,
       language: { code: "fa", status: "not_verified" },
       model: { id: null, status: "not_connected" },
@@ -122,9 +134,8 @@ export async function handleSingingRequest(request, env, url) {
         : "سرویس GPU هنوز متصل نشده است."
     });
   }
-  if (!config) return json({ error: "موتور پردازش ابری هنوز به Worker متصل نشده است.", code: "SINGING_ENGINE_UNAVAILABLE" }, 503);
-
   if (path === "/api/v1/singing/phonemize" && request.method === "POST") {
+    if (!phonemizer) return json({ error: "سرویس تلفظ فارسی هنوز متصل نشده است.", code: "PERSIAN_PHONEMIZER_UNAVAILABLE" }, 503);
     const length = Number(request.headers.get("Content-Length") || 0);
     if (length > 16_000) return json({ error: "متن برای تحلیل تلفظ بیش از حد بزرگ است." }, 413);
     let body;
@@ -132,8 +143,10 @@ export async function handleSingingRequest(request, env, url) {
     const text = typeof body.text === "string" ? body.text.trim() : "";
     if (!text || text.length > 6000) return json({ error: "متن فارسی باید بین ۱ تا ۶۰۰۰ نویسه باشد." }, 400);
     if (body.language !== "fa") return json({ error: "این سرویس فقط برای زبان فارسی پیکربندی شده است." }, 400);
-    return callGpu(config, "/v1/phonemize", "POST", auth.uid, JSON.stringify({ language: "fa", text }), "application/json");
+    return callGpu(phonemizer, "/v1/phonemize", "POST", auth.uid, JSON.stringify({ language: "fa", text }), "application/json");
   }
+
+  if (!config) return json({ error: "موتور پردازش ابری هنوز به Worker متصل نشده است.", code: "SINGING_ENGINE_UNAVAILABLE" }, 503);
 
   if (path === "/api/v1/voice/enrollments" && request.method === "POST") {
     const length = Number(request.headers.get("Content-Length") || 0);
