@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { aiRequest } from '../lib/aiClient';
 import { BookOpen, Loader2, Sparkles, Wand2 } from 'lucide-react';
 import type { MusicalKey, ScaleType } from '../types/studio';
 import { LYRIC_PRESETS } from '../data/presets';
@@ -54,7 +55,7 @@ export function LyricsView({
     setError(null);
     setIsLoading(true);
     try {
-      const res = await fetch('/api/ai/lyrics', {
+      const res = await aiRequest('/api/ai/lyrics', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
