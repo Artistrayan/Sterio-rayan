@@ -20,3 +20,36 @@ test("rejects values above the configured limit and unsafe integers", () => {
   assert.equal(isValidAudioContentLength(String(limit + 1), limit), false);
   assert.equal(isValidAudioContentLength("9007199254740992", limit), false);
 });
+
+
+import { handleSingingRequest } from "./singing-control-plane.js";
+
+test("rejects singing requests without the personal access token", async () => {
+  const request = new Request("https://worker.example/api/v1/voice/enrollments/test-id");
+  const response = await handleSingingRequest(request, {}, new URL(request.url));
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).code, "PERSONAL_ACCESS_NOT_CONFIGURED");
+});
+
+test("rejects an incorrect personal access token", async () => {
+  const request = new Request("https://worker.example/api/v1/voice/enrollments/test-id", {
+    headers: { "X-Rayan-Personal-Token": "incorrect-token-value-which-is-long-enough-123456" },
+  });
+  const response = await handleSingingRequest(request, {
+    SINGING_PERSONAL_ACCESS_TOKEN: "correct-token-value-which-is-long-enough-123456789",
+  }, new URL(request.url));
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).code, "PERSONAL_ACCESS_DENIED");
+});
+
+test("accepts the configured personal token and then checks provider configuration", async () => {
+  const token = "correct-token-value-which-is-long-enough-123456789";
+  const request = new Request("https://worker.example/api/v1/voice/enrollments/test-id", {
+    headers: { "X-Rayan-Personal-Token": token },
+  });
+  const response = await handleSingingRequest(request, {
+    SINGING_PERSONAL_ACCESS_TOKEN: token,
+  }, new URL(request.url));
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).code, "SINGING_ENGINE_UNAVAILABLE");
+});
