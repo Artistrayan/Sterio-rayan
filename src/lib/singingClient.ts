@@ -118,6 +118,7 @@ export interface SingingCapabilities {
   service: string;
   access: "private";
   providerConfigured: boolean;
+  phonemizerConfigured: boolean;
   inferenceReady: boolean;
   language: { code: "fa"; status: "not_verified" | "verified" };
   model: { id: string | null; status: "not_connected" | "ready" };
