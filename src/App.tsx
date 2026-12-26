@@ -9,6 +9,7 @@ import { VocalMixView } from './components/VocalMixView';
 import { MasterExportView } from './components/MasterExportView';
 import type {
   AcousticStats,
+  AiSongDraft,
   MasteringSettings,
   MixerSettings,
   MusicalKey,
@@ -1053,6 +1054,39 @@ export default function App() {
     []
   );
 
+  const handleApplyAiSongDraft = useCallback((draft: AiSongDraft) => {
+    setSongTitle(draft.title);
+    setLyrics(draft.lyrics);
+    setArrangement((prev) => ({
+      ...prev,
+      id: `ai-${Date.now()}`,
+      name: draft.title,
+      genre: draft.genre,
+      mood: draft.mood,
+      bpm: Math.max(60, Math.min(180, Math.round(draft.bpm))),
+      key: draft.key,
+      scale: draft.scale,
+      meter: draft.meter,
+      chordDegrees: draft.chordDegrees,
+      drums: draft.drums,
+      sourceMode: 'synth',
+      uploadedFileName: null,
+      uploadStartOffset: 0,
+      notes: 'تنظیم و ریتم توسط هوش مصنوعی از روی خوانش صوتی ساخته شده است.',
+    }));
+    setVocalSettings((prev) => ({
+      ...prev,
+      ...draft.vocalSettings,
+      profileId: 'custom',
+      autoTuneEnabled: true,
+      harmonyVoices: {
+        ...prev.harmonyVoices,
+        ...(draft.vocalSettings.harmonyVoices || {}),
+      },
+    }));
+    setRawBypass(false);
+  }, []);
+
   const handleExportWav = useCallback(
     async (opts: { vocalOnly?: boolean; raw?: boolean }) => {
       const blob = await renderMasterWav({
@@ -1137,6 +1171,7 @@ export default function App() {
             onToggleStarTake={handleToggleStarTake}
             onSeek={handleSeek}
             onGoToTab={(tab) => setActiveTab(tab)}
+            onApplySongDraft={handleApplyAiSongDraft}
           />
         )}
 
