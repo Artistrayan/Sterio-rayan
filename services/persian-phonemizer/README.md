@@ -23,3 +23,8 @@ Install eSpeak NG from the operating-system package manager, then run:
 pip install -r requirements.txt pytest httpx
 pytest -q
 ```
+
+
+## License notice
+
+The eSpeak NG executable is GPL-3.0-or-later. This service is kept separate from the browser client. If you distribute the container image or modified eSpeak NG components, include the required license and corresponding source notices. Review GPL obligations before bundling the executable into a proprietary client or distributing binaries. Upstream: https://github.com/espeak-ng/espeak-ng.
