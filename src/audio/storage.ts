@@ -1,4 +1,4 @@
-import type { VocalTakeMeta } from '../types/studio';
+import type { AcousticStats, VocalTakeMeta, VoiceIdentityProfile } from '../types/studio';
 
 const DB_NAME = 'avazsaz_studio_db';
 const DB_VERSION = 1;
@@ -109,5 +109,44 @@ export function saveJson<T>(key: keyof typeof KEYS, value: T): void {
     localStorage.setItem(KEYS[key], JSON.stringify(value));
   } catch {
     // Ignore storage quota errors silently
+  }
+}
+
+
+const VOICE_IDENTITY_KEY = 'avazsaz_voice_identity_v1';
+
+export function loadVoiceIdentityProfile(): VoiceIdentityProfile | null {
+  try {
+    const raw = localStorage.getItem(VOICE_IDENTITY_KEY);
+    if (!raw) return null;
+    const value = JSON.parse(raw) as VoiceIdentityProfile;
+    if (
+      value?.version !== 1 ||
+      !Number.isFinite(value.createdAt) ||
+      !Number.isFinite(value.sourceDuration) ||
+      !value.stats ||
+      !Number.isFinite(value.stats.rmsDb) ||
+      !Number.isFinite(value.stats.peakDb)
+    ) return null;
+    return value;
+  } catch {
+    return null;
+  }
+}
+
+export function saveVoiceIdentityProfile(profile: VoiceIdentityProfile): boolean {
+  try {
+    localStorage.setItem(VOICE_IDENTITY_KEY, JSON.stringify(profile));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function deleteVoiceIdentityProfile(): void {
+  try {
+    localStorage.removeItem(VOICE_IDENTITY_KEY);
+  } catch {
+    // Storage may be unavailable in private browsing.
   }
 }
