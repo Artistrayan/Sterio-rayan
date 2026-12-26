@@ -92,7 +92,7 @@ test("proxies Persian phonemization with server-side credentials only", async ()
       PERSIAN_PHONEMIZER_URL: "https://phonemizer.example",
       PERSIAN_PHONEMIZER_SERVICE_TOKEN: "server-side-provider-token-value-at-least-32",
     }, new URL(request.url));
-    assert.equal(response.status, 200);
+    assert.equal(response.status, 200, await response.clone().text());
     assert.equal(captured.url, "https://phonemizer.example/v1/phonemize");
     assert.equal(captured.headers.get("Authorization"), "Bearer server-side-provider-token-value-at-least-32");
     assert.equal(captured.headers.get("X-Rayan-Owner-Id"), "rayan-personal");
