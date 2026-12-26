@@ -52,6 +52,7 @@ import {
   loadBackingFile,
   loadJson,
   loadTakeBlob,
+  listTakeBlobs,
   loadTakesMeta,
   saveBackingFile,
   saveJson,
@@ -125,6 +126,7 @@ export default function App() {
   // Transport & Live Audio States
   const [isRecording, setIsRecording] = useState(false);
   const [recordWithBacking, setRecordWithBacking] = useState(false);
+  const [playWithBacking, setPlayWithBacking] = useState(false);
   const [isTestingMic, setIsTestingMic] = useState(false);
   const [isCountingIn, setIsCountingIn] = useState(false);
   const [countInValue, setCountInValue] = useState(3);
@@ -211,6 +213,57 @@ export default function App() {
   useEffect(() => saveJson('mixer', mixer), [mixer]);
   useEffect(() => saveJson('mastering', mastering), [mastering]);
   useEffect(() => saveJson('takes', takes), [takes]);
+
+  // Recover audio blobs whose localStorage metadata was lost.
+  useEffect(() => {
+    if (takes.length > 0) return;
+    let cancelled = false;
+    (async () => {
+      const stored = await listTakeBlobs();
+      if (cancelled || stored.length === 0) return;
+      const ctx = getAudioContext();
+      const recovered: VocalTakeMeta[] = [];
+      let firstBuffer: AudioBuffer | null = null;
+      for (const item of stored) {
+        try {
+          const decoded = await ctx.decodeAudioData(await item.blob.arrayBuffer());
+          const stats = analyzeVocalBuffer(decoded, arrangement.key, arrangement.scale);
+          const timestampMatch = item.id.match(/take-(\\d+)/);
+          const createdAt = timestampMatch ? Number(timestampMatch[1]) : Date.now();
+          recovered.push({
+            id: item.id,
+            name: `برداشت بازیابی‌شده ${recovered.length + 1}`,
+            createdAt,
+            duration: decoded.duration,
+            starred: false,
+            peakDb: stats.peakDb,
+            avgPitchErrorCents: stats.avgPitchErrorCents,
+            detectedNote: stats.detectedNote,
+          });
+          if (!firstBuffer) firstBuffer = decoded;
+        } catch {
+          // Keep scanning other stored takes if one blob is damaged.
+        }
+      }
+      if (!cancelled && recovered.length > 0) {
+        recovered.sort((left, right) => right.createdAt - left.createdAt);
+        setTakes(recovered);
+        setActiveTakeId(recovered[0].id);
+        const first = stored.find((item) => item.id === recovered[0].id);
+        if (first) {
+          try {
+            const decoded = await ctx.decodeAudioData(await first.blob.arrayBuffer());
+            if (!cancelled) setActiveTakeBuffer(decoded);
+          } catch {}
+        }
+        setStatusError(`${recovered.length} برداشت صوتی از حافظه بازیابی شد. نام و نشان‌های قبلی ممکن است قابل بازیابی نباشند.`);
+      }
+      ctx.close().catch(() => {});
+    })().catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []); // Scan only once on mount.
 
   // Restore saved active take & uploaded backing track from IndexedDB on mount
   useEffect(() => {
@@ -542,31 +595,33 @@ export default function App() {
       nodes.musicPan = musicPan;
       nodes.pocketFilter = pocketFilter;
 
-      if (arrangement.sourceMode === 'upload' && backingBuffer) {
-        const bOffset = arrangement.uploadStartOffset + offsetSec;
-        if (bOffset < backingBuffer.duration) {
-          const bSrc = ctx.createBufferSource();
-          bSrc.buffer = backingBuffer;
-          bSrc.connect(musicGain);
-          bSrc.start(startTime, bOffset);
-          nodes.backingSrc = bSrc;
-        }
-      } else {
-        const stepSec = 60 / Math.max(50, arrangement.bpm) / 4;
-        let nextStep = Math.floor(offsetSec / stepSec);
-        let nextStepTime = startTime;
-        seqTimerRef.current = window.setInterval(() => {
-          const c = audioCtxRef.current;
-          if (!c) return;
-          while (nextStepTime < c.currentTime + 0.12) {
-            triggerArrangementStep(c, musicGain, arrangement, nextStep, nextStepTime, stepSec);
-            const uiStep = ((nextStep % 16) + 16) % 16;
-            const delayMs = Math.max(0, (nextStepTime - c.currentTime) * 1000);
-            window.setTimeout(() => setCurrentStep(uiStep), delayMs);
-            nextStep++;
-            nextStepTime += stepSec;
+      if (playWithBacking) {
+        if (arrangement.sourceMode === 'upload' && backingBuffer) {
+          const bOffset = arrangement.uploadStartOffset + offsetSec;
+          if (bOffset < backingBuffer.duration) {
+            const bSrc = ctx.createBufferSource();
+            bSrc.buffer = backingBuffer;
+            bSrc.connect(musicGain);
+            bSrc.start(startTime, bOffset);
+            nodes.backingSrc = bSrc;
           }
-        }, 28);
+        } else if (arrangement.sourceMode === 'synth') {
+          const stepSec = 60 / Math.max(50, arrangement.bpm) / 4;
+          let nextStep = Math.floor(offsetSec / stepSec);
+          let nextStepTime = startTime;
+          seqTimerRef.current = window.setInterval(() => {
+            const c = audioCtxRef.current;
+            if (!c) return;
+            while (nextStepTime < c.currentTime + 0.12) {
+              triggerArrangementStep(c, musicGain, arrangement, nextStep, nextStepTime, stepSec);
+              const uiStep = ((nextStep % 16) + 16) % 16;
+              const delayMs = Math.max(0, (nextStepTime - c.currentTime) * 1000);
+              window.setTimeout(() => setCurrentStep(uiStep), delayMs);
+              nextStep++;
+              nextStepTime += stepSec;
+            }
+          }, 28);
+        }
       }
 
       playNodesRef.current = nodes;
@@ -612,6 +667,7 @@ export default function App() {
       loopEnabled,
       mastering,
       mixer,
+      playWithBacking,
       rawBypass,
       stopPlayback,
       totalDuration,
@@ -1163,6 +1219,8 @@ export default function App() {
             activeTakeBuffer={activeTakeBuffer}
             recordWithBacking={recordWithBacking}
             onToggleRecordWithBacking={() => setRecordWithBacking((value) => !value)}
+            playWithBacking={playWithBacking}
+            onTogglePlayWithBacking={() => setPlayWithBacking((value) => !value)}
             onToggleRecord={handleToggleRecord}
             onToggleTestMic={handleToggleTestMic}
             onToggleLiveMonitor={handleToggleLiveMonitor}
