@@ -17,10 +17,30 @@ MAX_TEXT_LENGTH = 6000
 MAX_WORDS = 160
 ARABIC_TO_PERSIAN = str.maketrans({"ك": "ک", "ي": "ی", "ى": "ی", "ۀ": "هٔ", "ة": "ه"})
 ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "۰۱۲۳۴۵۶۷۸۹")
-WORD_PATTERN = re.compile(r"[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]+(?:‌[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]+)*|[۰-۹0-9]+|[^\s]", re.UNICODE)
 
 app = FastAPI(title="Rayan Persian Phonemizer", version=APP_VERSION, docs_url=None, redoc_url=None)
 
+
+def tokenize_text(text: str) -> list[str]:
+    tokens: list[str] = []
+    current: list[str] = []
+
+    def flush() -> None:
+        if current:
+            tokens.append("".join(current))
+            current.clear()
+
+    for character in text:
+        category = unicodedata.category(character)
+        if category.startswith(("L", "M", "N")) or character == "\\u200c":
+            current.append(character)
+        elif character.isspace():
+            flush()
+        else:
+            flush()
+            tokens.append(character)
+    flush()
+    return tokens
 
 class PhonemizeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
@@ -77,14 +97,15 @@ def phonemize(payload: PhonemizeRequest, authorization: str | None = Header(defa
     normalized = normalize_persian(payload.text)
     if not normalized:
         raise HTTPException(status_code=422, detail="Text is empty after normalization")
-    raw_tokens = WORD_PATTERN.findall(normalized)
+    raw_tokens = tokenize_text(normalized)
     word_count = sum(1 for token in raw_tokens if any(unicodedata.category(char).startswith("L") for char in token))
     if word_count > MAX_WORDS:
         raise HTTPException(status_code=422, detail=f"Text exceeds the {MAX_WORDS}-word phonemization limit")
     tokens: list[dict[str, object]] = []
     for index, token in enumerate(raw_tokens):
-        is_word = any(unicodedata.category(char).startswith("L") for char in token)
-        ipa = phonemize_word(token) if is_word and not token.isdigit() else ""
+        has_letters = any(unicodedata.category(char).startswith("L") for char in token)
+        is_word = has_letters or any(unicodedata.category(char).startswith("N") for char in token)
+        ipa = phonemize_word(token) if has_letters else ""
         tokens.append({"index": index, "text": token, "kind": "word" if is_word else "punctuation", "ipa": ipa})
     return {
         "language": "fa",
