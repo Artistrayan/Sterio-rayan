@@ -43,7 +43,7 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
   const auth: SingingAuth = useMemo(() => ({ getPersonalToken: () => personalToken }), [personalToken]);
   const personalStorageKey = 'rayan_singing_enrollment_v1_personal';
 
-  useEffect(() => { setLyrics(initialLyrics); }, [initialLyrics]);
+  useEffect(() => { setLyrics(initialLyrics); setPhonemization(null); }, [initialLyrics]);
   useEffect(() => {
     if (!personalToken) { setCapabilities(null); return; }
     let active = true;
@@ -148,7 +148,7 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
   const handlePhonemize = async () => {
     if (!lyrics.trim()) return setError('ابتدا متن شعر فارسی را وارد کن.');
     if (!capabilities?.phonemizerConfigured) return setError('سرویس تلفظ فارسی هنوز متصل نشده است.');
-    setPhonemizationBusy(true); setError('');
+    setPhonemizationBusy(true); setPhonemization(null); setError('');
     try {
       const result = await phonemizePersianLyrics(auth, normalizePersianText(lyrics));
       setPhonemization(result);
@@ -239,7 +239,7 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
 
     <section className={panel}>
       <div className="flex items-center gap-2"><FileMusic className="text-[#E8A33D]" size={19}/><h2 className="font-semibold">۲. شعر و ملودی</h2></div>
-      <label className="block space-y-1.5"><span className="text-xs text-[#A4AAB6]">متن کامل شعر فارسی</span><textarea value={lyrics} onChange={e=>setLyrics(e.target.value)} rows={6} maxLength={6000} className={field} placeholder="متن شعر را وارد کن…"/></label>
+      <label className="block space-y-1.5"><span className="text-xs text-[#A4AAB6]">متن کامل شعر فارسی</span><textarea value={lyrics} onChange={e=>{setLyrics(e.target.value);setPhonemization(null);}} rows={6} maxLength={6000} className={field} placeholder="متن شعر را وارد کن…"/></label>
             <div className="space-y-2">
         <button type="button" onClick={handlePhonemize} disabled={phonemizationBusy || !lyrics.trim() || !capabilities?.phonemizerConfigured} className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#E8A33D]/40 px-4 py-3 text-sm text-[#E8A33D] disabled:opacity-40">
           {phonemizationBusy ? <Loader2 className="animate-spin" size={17}/> : <Wand2 size={17}/>}
