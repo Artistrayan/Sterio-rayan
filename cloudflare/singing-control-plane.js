@@ -109,9 +109,26 @@ async function callGpuAudio(config, path, ownerId) {
     "Cache-Control": "private, no-store",
     "X-Content-Type-Options": "nosniff",
   });
+  const maxBytes = 80 * 1024 * 1024;
   const length = response.headers.get("Content-Length");
-  if (length && Number(length) <= 80 * 1024 * 1024) headers.set("Content-Length", length);
-  return new Response(response.body, { status: 200, headers });
+  if (length && (!/^\\d+$/.test(length) || Number(length) > maxBytes)) {
+    await response.body?.cancel();
+    return json({ error: "فایل خروجی از سقف حجم مجاز بیشتر است.", code: "AUDIO_TOO_LARGE" }, 413);
+  }
+  if (length) headers.set("Content-Length", length);
+  if (!response.body) return json({ error: "فایل صوتی خالی از سرویس پردازش دریافت شد.", code: "EMPTY_AUDIO" }, 502);
+  let streamedBytes = 0;
+  const boundedBody = response.body.pipeThrough(new TransformStream({
+    transform(chunk, controller) {
+      streamedBytes += chunk.byteLength;
+      if (streamedBytes > maxBytes) {
+        controller.error(new Error("SINGING_AUDIO_SIZE_LIMIT"));
+        return;
+      }
+      controller.enqueue(chunk);
+    },
+  }));
+  return new Response(boundedBody, { status: 200, headers });
 }
 export async function handleSingingRequest(request, env, url) {
   const path = url.pathname;
