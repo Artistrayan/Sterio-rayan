@@ -1,16 +1,16 @@
 import { optionsResponse, runGemini, text, type AiEnv } from "../../_shared/gemini";
 
 const schema = {
-  type: "OBJECT",
+  type: "object",
   properties: {
-    title: { type: "STRING" },
-    genre: { type: "STRING" },
-    mood: { type: "STRING" },
-    suggestedBpm: { type: "INTEGER" },
-    suggestedKey: { type: "STRING" },
-    suggestedScale: { type: "STRING" },
-    lyrics: { type: "STRING" },
-    singingTips: { type: "ARRAY", items: { type: "STRING" } },
+    title: { type: "string" },
+    genre: { type: "string" },
+    mood: { type: "string" },
+    suggestedBpm: { type: "integer" },
+    suggestedKey: { type: "string" },
+    suggestedScale: { type: "string" },
+    lyrics: { type: "string" },
+    singingTips: { type: "array", items: { type: "string" } },
   },
   required: ["title", "suggestedBpm", "suggestedKey", "suggestedScale", "lyrics", "singingTips"],
 };
