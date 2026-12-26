@@ -12,12 +12,15 @@ import type {
 import { VOICE_PROFILE_PRESETS } from '../data/presets';
 import { EqCurveCanvas } from './VisualizerCanvases';
 import { loadVoiceIdentityProfile, saveVoiceIdentityProfile } from '../audio/storage';
+import { analyzeVocalBuffer } from '../audio/dspEngine';
 
 interface VocalMixViewProps {
   settings: VocalSettings;
   genre: string;
   acousticStats: AcousticStats | null;
   activeTakeBuffer: AudioBuffer | null;
+  musicalKey: import('../types/studio').MusicalKey;
+  scale: import('../types/studio').ScaleType;
   liveMonitorEnabled: boolean;
   onToggleLiveMonitor: () => void;
   onSelectProfile: (id: VoiceProfileId) => void;
@@ -47,6 +50,8 @@ export function VocalMixView({
   genre,
   acousticStats,
   activeTakeBuffer,
+  musicalKey,
+  scale,
   liveMonitorEnabled,
   onToggleLiveMonitor,
   onSelectProfile,
@@ -63,23 +68,31 @@ export function VocalMixView({
   const [identityMessage, setIdentityMessage] = useState<string | null>(null);
 
   const handleSaveVoiceIdentity = () => {
-    if (!activeTakeBuffer || !acousticStats) {
-      setIdentityMessage('ابتدا یک برداشت صوتی واضح ضبط و انتخاب کن.');
+    setIdentityMessage(null);
+    if (!activeTakeBuffer) {
+      setIdentityMessage('برای به‌روزرسانی، ابتدا یک برداشت صوتی را در استودیو ضبط انتخاب کن.');
       return;
     }
-    const profile: VoiceIdentityProfile = {
-      version: 1,
-      createdAt: Date.now(),
-      sourceDuration: activeTakeBuffer.duration,
-      sampleRate: activeTakeBuffer.sampleRate,
-      stats: { ...acousticStats },
-    };
-    if (!saveVoiceIdentityProfile(profile)) {
-      setIdentityMessage('ذخیره پروفایل در حافظه مرورگر انجام نشد؛ فضای ذخیره‌سازی را بررسی کن.');
-      return;
+    try {
+      // Recalculate synchronously from the selected take; do not depend on
+      // the asynchronous React effect having populated acousticStats yet.
+      const measuredStats = acousticStats ?? analyzeVocalBuffer(activeTakeBuffer, musicalKey, scale);
+      const profile: VoiceIdentityProfile = {
+        version: 1,
+        createdAt: Date.now(),
+        sourceDuration: activeTakeBuffer.duration,
+        sampleRate: activeTakeBuffer.sampleRate,
+        stats: { ...measuredStats },
+      };
+      if (!saveVoiceIdentityProfile(profile)) {
+        setIdentityMessage('ذخیره‌سازی مرورگر انجام نشد. فضای ذخیره‌سازی یا حالت خصوصی مرورگر را بررسی کن.');
+        return;
+      }
+      setVoiceIdentity(profile);
+      setIdentityMessage('پروفایل با نمونه انتخاب‌شده به‌روزرسانی شد.');
+    } catch (saveError) {
+      setIdentityMessage(saveError instanceof Error ? `خطا در تحلیل نمونه: ${saveError.message}` : 'تحلیل یا ذخیره نمونه ناموفق بود.');
     }
-    setVoiceIdentity(profile);
-    setIdentityMessage('پروفایل آکوستیکی صدای تو روی همین دستگاه ذخیره شد.');
   };
 
   const handleAiCoach = () => {
@@ -144,7 +157,7 @@ export function VocalMixView({
               ویژگی‌های اندازه‌گیری‌شده از صدای ضبط‌شده برای تنظیم شخصی EQ، کمپرسور و کوک ذخیره می‌شود.
             </p>
           </div>
-          <button type="button" onClick={handleSaveVoiceIdentity} disabled={!activeTakeBuffer || !acousticStats}
+          <button type="button" onClick={handleSaveVoiceIdentity} disabled={!activeTakeBuffer}
             className="rounded-lg bg-[#E8A33D] px-4 py-2 text-xs font-semibold text-[#0E0F12] disabled:opacity-40">
             {voiceIdentity ? 'به‌روزرسانی پروفایل من' : 'ثبت صدای من'}
           </button>
@@ -162,7 +175,9 @@ export function VocalMixView({
         <p className="text-[11px] leading-5 text-[#6F7685]">
           شفاف‌سازی: فعلاً فقط مشخصات عددی صدا روی همین دستگاه ذخیره می‌شود؛ فایل صوتی آپلود نمی‌شود و این مرحله هنوز آموزش مدل تقلید صدا یا تولید آواز از متن نیست.
         </p>
-        {identityMessage && <p role="status" className="text-xs text-[#E8A33D]">{identityMessage}</p>}
+        {voiceIdentity && <p className="text-[11px] text-[#858B98]">آخرین به‌روزرسانی: {new Date(voiceIdentity.createdAt).toLocaleString('fa-IR')}</p>}
+        {!activeTakeBuffer && <p className="text-[11px] text-[#E8A33D]">برای فعال‌شدن به‌روزرسانی، یک برداشت را از بخش استودیو ضبط انتخاب کن.</p>}
+        {identityMessage && <p role="status" aria-live="polite" className="text-xs text-[#E8A33D]">{identityMessage}</p>}
       </section>
 
       {/* Top Row: AI Vocal Engineer + Quick Live Preview Banner */}
