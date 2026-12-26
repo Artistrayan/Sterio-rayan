@@ -6,6 +6,9 @@ interface TopBarProps {
   activeTab: StudioTab;
   onChangeTab: (tab: StudioTab) => void;
   onOpenExport: () => void;
+  userEmail?: string | null;
+  onSignIn?: () => void;
+  onSignOut?: () => void;
 }
 
 const TABS: { id: StudioTab; label: string }[] = [
@@ -58,6 +61,15 @@ export function TopBar({ activeTab, onChangeTab, onOpenExport }: TopBarProps) {
 
         {/* Zone 3: In-app Android/Web install trigger + Primary export action */}
         <div className="flex items-center gap-2 shrink-0">
+          {userEmail ? (
+            <button type="button" onClick={onSignOut} title={userEmail} className="h-9 max-w-32 truncate rounded-lg border border-white/10 px-2.5 text-[11px] text-[#D8DCE4] hover:border-[#E8A33D]/50">
+              خروج از حساب
+            </button>
+          ) : (
+            <button type="button" onClick={onSignIn} className="h-9 whitespace-nowrap rounded-lg border border-[#E8A33D]/50 px-2.5 text-[11px] font-semibold text-[#F2B963] hover:bg-[#E8A33D]/10">
+              ورود با گوگل
+            </button>
+          )}
           <PWAInstallButton compact />
           <button
             type="button"
