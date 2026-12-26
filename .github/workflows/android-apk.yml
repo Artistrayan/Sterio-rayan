@@ -70,8 +70,10 @@ jobs:
           ]
           for permission in permissions:
               if permission not in source:
-                  source = source.replace('<application', permission + '\\n    <application', 1)
+                  source = source.replace('<application', permission + '\n    <application', 1)
           manifest.write_text(source)
+          import xml.etree.ElementTree as ET
+          ET.parse(manifest)
           PY
 
       - name: Build debug APK
