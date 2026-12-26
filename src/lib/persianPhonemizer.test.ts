@@ -10,8 +10,8 @@ test("real eSpeak NG WebAssembly produces Persian IPA word drafts", async () => 
   assert.equal(result.phonemeAlphabet, "IPA");
   assert.equal(result.status, "draft_requires_review");
   assert.equal(result.syllableSegmentation, false);
-  assert.match(result.engineVersion, /^\\d+\\.\\d+/);
-  const words = result.tokens.filter(token => token.kind === "word" && /\\p{L}/u.test(token.text));
+  assert.match(result.engineVersion, /^\d+\.\d+/);
+  const words = result.tokens.filter(token => token.kind === "word" && /\p{L}/u.test(token.text));
   assert.deepEqual(words.map(token => token.text), ["سلام", "کتاب", "من"]);
   assert.ok(words.every(token => token.ipa.trim().length > 0));
   assert.ok(result.tokens.some(token => token.text === "،" && token.kind === "punctuation"));
