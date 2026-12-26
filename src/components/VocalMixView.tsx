@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { aiRequest } from '../lib/aiClient';
 import { Headphones, Loader2, Sparkles, Users } from 'lucide-react';
 import type {
   AcousticStats,
@@ -57,32 +56,45 @@ export function VocalMixView({
   const [error, setError] = useState<string | null>(null);
   const [coachResult, setCoachResult] = useState<AiVocalCoachResult | null>(null);
 
-  const handleAiCoach = async () => {
+  const handleAiCoach = () => {
     setError(null);
     setIsLoading(true);
     try {
-      const res = await aiRequest('/api/ai/vocal-coach', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          goal: aiGoal,
-          desiredGender,
-          genre,
-          acousticStats,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || 'خطا در تحلیل هوش مصنوعی صدا.');
-      setCoachResult(data);
-      if (data.settings) {
-        onUpdate({
-          ...data.settings,
-          profileId: 'custom',
-          autoTuneEnabled: true,
-        });
+      // Deterministic on-device vocal engineering: no API, account quota or network.
+      const base = VOICE_PROFILE_PRESETS.find((profile) =>
+        desiredGender === 'female' ? profile.id === 'female_soft' :
+        desiredGender === 'male' ? profile.id === 'male_warm' :
+        desiredGender === 'choir' ? profile.id === 'duet_harmony' :
+        profile.id === 'natural_studio'
+      ) ?? VOICE_PROFILE_PRESETS[0];
+      const stats = acousticStats;
+      const patch: Partial<VocalSettings> = { ...base.patch };
+      if (stats) {
+        if (stats.mudRatio > 0.34) patch.eqMud = Math.min(-1.5, (patch.eqMud ?? -2) - 1.2);
+        if (stats.brightnessRatio < 0.035) patch.eqAir = Math.min(7, (patch.eqAir ?? 2) + 1.2);
+        if (stats.peakDb > -1 || stats.clipCount > 0) patch.compressor = Math.min(72, (patch.compressor ?? 48) + 8);
+        if (stats.rmsDb < -27) patch.compressor = Math.min(78, (patch.compressor ?? 48) + 10);
+        if (stats.avgPitchErrorCents !== null && stats.avgPitchErrorCents > 35) {
+          patch.autoTuneStrength = Math.max(patch.autoTuneStrength ?? 45, 72);
+          patch.autoTuneSpeed = Math.max(patch.autoTuneSpeed ?? 40, 62);
+        }
       }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'مشکلی در ارتباط با سرور پیش آمد.');
+      const result: AiVocalCoachResult = {
+        presetLabel: 'تنظیم محلی استودیو رایان',
+        summary: stats
+          ? 'پروفایل پایه بر اساس انتخاب شما و اندازه‌گیری واقعی ضبط تنظیم شد. پردازش روی دستگاه انجام می‌شود.'
+          : 'پروفایل انتخابی اعمال شد. برای تنظیم دقیق‌تر، ابتدا یک برداشت صوتی ضبط کنید.',
+        settings: patch,
+        coachingTips: [
+          stats?.clipCount ? 'در ضبط بعدی فاصله میکروفون را بیشتر کن؛ نمونه دارای پیک‌های نزدیک به کلیپ است.' : 'فاصله میکروفون را حدود ۱۵ تا ۲۰ سانتی‌متر نگه دار.',
+          stats && stats.mudRatio > 0.34 ? 'بخش پایین‌میانی صدا شلوغ است؛ برش ملایم Mud اعمال شد.' : 'برای وضوح بیشتر، محیط ضبط را تا حد امکان کم‌انعکاس نگه دار.',
+          'برای شنیدن نتیجه، شنود زنده را با هدفون فعال کن و شدت افکت را به‌تدریج بالا ببر.',
+        ],
+      };
+      setCoachResult(result);
+      onUpdate({ ...patch, profileId: 'custom', autoTuneEnabled: true });
+    } catch {
+      setError('اعمال تنظیمات محلی صدا ناموفق بود.');
     } finally {
       setIsLoading(false);
     }
