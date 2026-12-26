@@ -122,7 +122,7 @@ jobs:
               source = source.replace("    buildTypes {", "    signingConfigs {\n" + signing + "    }\n\n    buildTypes {", 1)
           if "signingConfig signingConfigs.release" not in source:
               source = re.sub(
-                  r'(release\s*\{)',
+                  r'(buildTypes\s*\{[\s\S]*?release\s*\{)',
                   r'\1\n            signingConfig signingConfigs.release',
                   source,
                   count=1,
