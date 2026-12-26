@@ -220,7 +220,7 @@ jobs:
               }
           '''
           if "signingConfigs {" not in source:
-              source = source.replace("    buildTypes {", "    signingConfigs {\\n" + signing_block + "    }\\n\\n    buildTypes {", 1)
+              source = source.replace("    buildTypes {", "    signingConfigs {\n" + signing_block + "    }\n\n    buildTypes {", 1)
           if "signingConfig signingConfigs.release" not in source:
               source, count = re.subn(r'(buildTypes\s*\{[\s\S]*?release\s*\{)', r'\1\n            signingConfig signingConfigs.release', source, count=1)
               if count != 1:
