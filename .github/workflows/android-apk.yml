@@ -12,6 +12,7 @@ on:
       - 'bun.lock'
       - 'vite.config.ts'
       - 'capacitor.config.ts'
+      - 'capacitor.config.json'
       - '.github/workflows/android-apk.yml'
   workflow_dispatch:
 
@@ -58,6 +59,9 @@ jobs:
 
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+
+      - name: Type-check application
+        run: npm run lint
 
       - name: Build web application
         run: npm run build
