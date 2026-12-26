@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Download, Mic, Square, ShieldCheck } from 'lucide-react';
 import { normalizePersianText } from '../lib/persianText';
+import { Capacitor } from '@capacitor/core';
 import { assessAudioQuality, AUDIO_QUALITY_ISSUE_LABELS, type AudioQualityMetrics, type AudioQualityReport } from '../lib/audioQuality';
 
 type TakeKind = 'speech' | 'singing';
@@ -9,6 +10,31 @@ type InspectedTake = AudioQualityMetrics & { report: AudioQualityReport };
 const card = 'rounded-lg border border-white/10 bg-[#0E0F12] p-3 space-y-3';
 const button = 'rounded-lg px-3 py-2 text-xs font-semibold disabled:opacity-40';
 const MAX_RECORDING_MS = 30_000;
+
+async function saveOrShareAudioFile(blob: Blob, filename: string, title: string): Promise<void> {
+  const file = new File([blob], filename, { type: blob.type || 'application/octet-stream' });
+  if (Capacitor.isNativePlatform()) {
+    const [{ Filesystem, Directory }, { Share }] = await Promise.all([import('@capacitor/filesystem'), import('@capacitor/share')]);
+    const base64 = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('خواندن فایل برای ذخیره‌سازی ناموفق بود.'));
+      reader.onload = () => { const result = String(reader.result || ''); const comma = result.indexOf(','); if (comma < 0) reject(new Error('ساخت داده فایل ناموفق بود.')); else resolve(result.slice(comma + 1)); };
+      reader.readAsDataURL(blob);
+    });
+    const saved = await Filesystem.writeFile({ path: filename, data: base64, directory: Directory.Cache, recursive: true });
+    await Share.share({ title, dialogTitle: 'ذخیره یا ارسال فایل', files: [saved.uri] });
+    return;
+  }
+  if (typeof navigator.share === 'function' && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
+    await navigator.share({ title, files: [file] });
+    return;
+  }
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url; link.download = filename; link.target = '_blank'; link.rel = 'noopener';
+  document.body.appendChild(link); link.click(); link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
 
 function chooseMimeType(): string {
   if (typeof MediaRecorder === 'undefined') return '';
@@ -145,6 +171,13 @@ export function PersianPairCapture() {
     if (recorderRef.current && recorderRef.current.state !== 'inactive') recorderRef.current.stop();
   };
 
+  const shareTake = async (take: SavedTake, kind: TakeKind) => {
+    try {
+      const extension = take.mimeType.includes('mp4') ? 'm4a' : 'webm';
+      await saveOrShareAudioFile(take.blob, 'rayan-fa-' + kind + '.' + extension, kind === 'speech' ? 'نمونه گفتار فارسی' : 'نمونه آواز فارسی');
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'ذخیره یا اشتراک‌گذاری فایل انجام نشد.'); }
+  };
+
   const downloadManifest = async () => {
     if (!speech || !singing || !consentAt) return;
     try {
@@ -196,6 +229,7 @@ export function PersianPairCapture() {
         processing: { upload: 'not_performed', training: 'not_performed' },
       };
       const blob = new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' });
+      await saveOrShareAudioFile(blob, 'rayan-persian-pair-manifest.json', 'مشخصات جفت صوتی رایان');
       const url = URL.createObjectURL(blob);
       setManifestUrl(previous => {
         if (previous) URL.revokeObjectURL(previous);
@@ -241,7 +275,7 @@ export function PersianPairCapture() {
           {recording === kind
             ? <button onClick={stop} className={`${button} flex w-full items-center justify-center gap-1 bg-[#E05252] text-white`}><Square size={13}/>توقف · {elapsed} ثانیه</button>
             : <button onClick={() => void start(kind)} disabled={!!recording || !consent || normalizePersianText(text).length < 3} className={`${button} flex w-full items-center justify-center gap-1 bg-[#E8A33D] text-[#0E0F12]`}><Mic size={13}/>شروع ضبط</button>}
-          {take && <><audio controls src={take.url} className="w-full"/><p className="text-[10px] text-[#A4AAB6]">{Math.round(take.durationMs / 1000)} ثانیه · {take.mimeType}</p><a href={take.url} download={`rayan-fa-${kind}.${take.mimeType.includes('mp4') ? 'm4a' : 'webm'}`} className="flex w-full items-center justify-center gap-1 rounded-lg border border-white/10 py-2 text-[11px]"><Download size={13}/>دریافت فایل</a>{renderQuality(quality)}</>}
+          {take && <><audio controls src={take.url} className="w-full"/><p className="text-[10px] text-[#A4AAB6]">{Math.round(take.durationMs / 1000)} ثانیه · {take.mimeType}</p><button type="button" onClick={() => void shareTake(take, kind)} className="flex w-full items-center justify-center gap-1 rounded-lg border border-white/10 py-2 text-[11px]"><Download size={13}/>ذخیره فایل در گوشی</button>{renderQuality(quality)}</>}
         </div>;
       })}
     </div>
