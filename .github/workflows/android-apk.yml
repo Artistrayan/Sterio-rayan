@@ -204,6 +204,7 @@ jobs:
             mkdir -p "$RUNNER_TEMP/android-signing"
             printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/android-signing/rayan-upload.jks"
             test -s "$RUNNER_TEMP/android-signing/rayan-upload.jks"
+            keytool -list -keystore "$RUNNER_TEMP/android-signing/rayan-upload.jks" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
             echo "ANDROID_SIGNING_STORE_FILE=$RUNNER_TEMP/android-signing/rayan-upload.jks" >> "$GITHUB_ENV"
             python3 - <<'PY'
           from pathlib import Path
@@ -230,10 +231,8 @@ jobs:
             echo "apk_path=android/app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_OUTPUT"
             echo "artifact_name=rayan-stereo-android-release" >> "$GITHUB_OUTPUT"
           else
-            echo "::warning::Persistent signing secrets are not configured. Building a debug-signed APK; it can be installed after removing the previously installed app, but cannot update it in place."
-            echo "variant=debug" >> "$GITHUB_OUTPUT"
-            echo "apk_path=android/app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_OUTPUT"
-            echo "artifact_name=rayan-stereo-android-debug" >> "$GITHUB_OUTPUT"
+            echo "::error::All four persistent Android signing secrets are required. Refusing to produce an APK with an ephemeral debug signature."
+            exit 1
           fi
 
       - name: Declare Android audio permissions
