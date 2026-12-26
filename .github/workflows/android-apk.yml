@@ -24,8 +24,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-release-apk:
-    name: Build updatable Android APK
+  build-android-apk:
+    name: Build Android APK
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -53,6 +53,7 @@ jobs:
       - name: Install Android SDK packages
         shell: bash
         run: |
+          set -euo pipefail
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME}}"
           SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           if [ ! -x "$SDKMANAGER" ]; then
@@ -79,38 +80,45 @@ jobs:
       - name: Sync web assets into Android
         run: npx cap sync android
 
-      - name: Configure persistent Android signing and version
+      - name: Configure Android version and signing mode
+        id: android-config
         shell: bash
         run: |
           set -euo pipefail
-          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
-            if [ -z "${!name:-}" ]; then
-              echo "::error::Missing GitHub Actions secret: $name. Configure the four Android signing secrets before building an installable update."
-              exit 1
-            fi
-          done
-          mkdir -p "$RUNNER_TEMP/android-signing"
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/android-signing/rayan-upload.jks"
-          test -s "$RUNNER_TEMP/android-signing/rayan-upload.jks"
-          echo "ANDROID_SIGNING_STORE_FILE=$RUNNER_TEMP/android-signing/rayan-upload.jks" >> "$GITHUB_ENV"
           python3 - <<'PY'
-          import os
-          import re
+          import os, re
           from pathlib import Path
 
           gradle = Path("android/app/build.gradle")
+          if not gradle.is_file():
+              raise SystemExit("Capacitor did not generate android/app/build.gradle")
           source = gradle.read_text()
-          version_code = int(os.environ["APP_VERSION_CODE"])
-          version_name = os.environ["APP_VERSION_NAME"]
+          for pattern, replacement, label in [
+              (r'versionCode\\s+\\d+', f'versionCode {os.environ["APP_VERSION_CODE"]}', "versionCode"),
+              (r'versionName\\s+["\\'][^"\\']+["\\']', f'versionName "{os.environ["APP_VERSION_NAME"]}"', "versionName"),
+          ]:
+              source, count = re.subn(pattern, replacement, source, count=1)
+              if count != 1:
+                  raise SystemExit(f"Could not configure Android {label}")
+          gradle.write_text(source)
+          PY
 
-          if not re.search(r'versionCode\s+\d+', source):
-              raise SystemExit("Could not locate Android defaultConfig.versionCode")
-          source = re.sub(r'versionCode\s+\d+', f'versionCode {version_code}', source, count=1)
-          if not re.search(r'versionName\s+["\'][^"\']+["\']', source):
-              raise SystemExit("Could not locate Android defaultConfig.versionName")
-          source = re.sub(r'versionName\s+["\'][^"\']+["\']', f'versionName "{version_name}"', source, count=1)
+          secrets_present=true
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then secrets_present=false; fi
+          done
 
-          signing = '''
+          if [ "$secrets_present" = true ]; then
+            mkdir -p "$RUNNER_TEMP/android-signing"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/android-signing/rayan-upload.jks"
+            test -s "$RUNNER_TEMP/android-signing/rayan-upload.jks"
+            echo "ANDROID_SIGNING_STORE_FILE=$RUNNER_TEMP/android-signing/rayan-upload.jks" >> "$GITHUB_ENV"
+            python3 - <<'PY'
+          from pathlib import Path
+          import re
+          gradle = Path("android/app/build.gradle")
+          source = gradle.read_text()
+          signing_block = '''
               release {
                   storeFile file(System.getenv("ANDROID_SIGNING_STORE_FILE"))
                   storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
@@ -119,17 +127,22 @@ jobs:
               }
           '''
           if "signingConfigs {" not in source:
-              source = source.replace("    buildTypes {", "    signingConfigs {\n" + signing + "    }\n\n    buildTypes {", 1)
+              source = source.replace("    buildTypes {", "    signingConfigs {\\n" + signing_block + "    }\\n\\n    buildTypes {", 1)
           if "signingConfig signingConfigs.release" not in source:
-              source = re.sub(
-                  r'(buildTypes\s*\{[\s\S]*?release\s*\{)',
-                  r'\1\n            signingConfig signingConfigs.release',
-                  source,
-                  count=1,
-              )
+              source, count = re.subn(r'(buildTypes\\s*\\{[\\s\\S]*?release\\s*\\{)', r'\\1\\n            signingConfig signingConfigs.release', source, count=1)
+              if count != 1:
+                  raise SystemExit("Could not attach persistent release signing config")
           gradle.write_text(source)
-          print(f"Configured Android versionCode={version_code}, versionName={version_name}, persistent release signing.")
           PY
+            echo "variant=release" >> "$GITHUB_OUTPUT"
+            echo "apk_path=android/app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_OUTPUT"
+            echo "artifact_name=rayan-stereo-android-release" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Persistent signing secrets are not configured. Building a debug-signed APK; it can be installed after removing the previously installed app, but cannot update it in place."
+            echo "variant=debug" >> "$GITHUB_OUTPUT"
+            echo "apk_path=android/app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_OUTPUT"
+            echo "artifact_name=rayan-stereo-android-debug" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Declare Android audio permissions
         shell: bash
@@ -145,30 +158,38 @@ jobs:
           ]
           for permission in permissions:
               if permission not in source:
-                  source = source.replace('<application', permission + '\n    <application', 1)
+                  source = source.replace('<application', permission + '\\n    <application', 1)
           manifest.write_text(source)
           ET.parse(manifest)
           PY
 
-      - name: Build signed release APK
+      - name: Build Android APK
         working-directory: android
+        env:
+          BUILD_VARIANT: ${{ steps.android-config.outputs.variant }}
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon assembleRelease
+          if [ "$BUILD_VARIANT" = "release" ]; then
+            ./gradlew --no-daemon assembleRelease
+          else
+            ./gradlew --no-daemon assembleDebug
+          fi
 
-      - name: Verify APK signature and package metadata
+      - name: Verify APK signature
         shell: bash
+        env:
+          APK_PATH: ${{ steps.android-config.outputs.apk_path }}
         run: |
-          APK="android/app/build/outputs/apk/release/app-release.apk"
-          test -s "$APK"
+          set -euo pipefail
+          test -s "$APK_PATH"
           APKSIGNER="$(find "$ANDROID_SDK_ROOT/build-tools" -type f -name apksigner | sort | tail -n 1)"
-          "$APKSIGNER" verify --verbose "$APK"
-          "$APKSIGNER" verify --print-certs "$APK"
+          "$APKSIGNER" verify --verbose "$APK_PATH"
+          "$APKSIGNER" verify --print-certs "$APK_PATH"
 
-      - name: Upload signed APK artifact
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: rayan-stereo-android-release
-          path: android/app/build/outputs/apk/release/app-release.apk
+          name: ${{ steps.android-config.outputs.artifact_name }}
+          path: ${{ steps.android-config.outputs.apk_path }}
           if-no-files-found: error
           retention-days: 30
