@@ -1,0 +1,92 @@
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import subprocess
+import unicodedata
+from functools import lru_cache
+from typing import Literal
+
+from fastapi import FastAPI, Header, HTTPException
+from pydantic import BaseModel, ConfigDict, Field
+
+APP_VERSION = "0.1.0"
+MAX_TEXT_LENGTH = 6000
+ARABIC_TO_PERSIAN = str.maketrans({"ك": "ک", "ي": "ی", "ى": "ی", "ۀ": "هٔ", "ة": "ه"})
+ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "۰۱۲۳۴۵۶۷۸۹")
+WORD_PATTERN = re.compile(r"[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]+(?:‌[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]+)*|[۰-۹0-9]+|[^\s]", re.UNICODE)
+
+app = FastAPI(title="Rayan Persian Phonemizer", version=APP_VERSION, docs_url=None, redoc_url=None)
+
+
+class PhonemizeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    text: str = Field(min_length=1, max_length=MAX_TEXT_LENGTH)
+    language: Literal["fa"] = "fa"
+
+
+def normalize_persian(text: str) -> str:
+    value = unicodedata.normalize("NFC", text).translate(ARABIC_TO_PERSIAN).translate(ARABIC_DIGITS)
+    value = re.sub(r"[\u0640\u200e\u200f\u202a-\u202e\u2066-\u2069\u064b-\u065f\u0670]", "", value)
+    return re.sub(r"\s+", " ", value).strip()
+
+
+@lru_cache(maxsize=1)
+def engine_version() -> str:
+    executable = shutil.which("espeak-ng")
+    if not executable:
+        raise RuntimeError("eSpeak NG executable is not installed")
+    result = subprocess.run([executable, "--version"], capture_output=True, text=True, timeout=5, check=True)
+    return (result.stdout or result.stderr).splitlines()[0].strip()
+
+
+def phonemize_word(word: str) -> str:
+    executable = shutil.which("espeak-ng")
+    if not executable:
+        raise RuntimeError("eSpeak NG executable is not installed")
+    result = subprocess.run(
+        [executable, "-q", "--ipa=3", "-v", "fa", word],
+        capture_output=True,
+        text=True,
+        timeout=8,
+        check=True,
+    )
+    return re.sub(r"\s+", " ", result.stdout.strip())
+
+
+@app.get("/health")
+def health() -> dict[str, object]:
+    try:
+        version = engine_version()
+    except (RuntimeError, subprocess.SubprocessError) as exc:
+        raise HTTPException(status_code=503, detail="Persian phonemizer engine unavailable") from exc
+    return {"status": "ok", "service": "rayan-persian-phonemizer", "version": APP_VERSION, "engine": version, "language": "fa"}
+
+
+@app.post("/v1/phonemize")
+def phonemize(payload: PhonemizeRequest, authorization: str | None = Header(default=None)) -> dict[str, object]:
+    expected = os.getenv("RAYAN_PHONEMIZER_TOKEN", "").strip()
+    if len(expected) < 32:
+        raise HTTPException(status_code=503, detail="Phonemizer service token is not configured")
+    if not authorization or not authorization.startswith("Bearer ") or not __import__("hmac").compare_digest(authorization[7:], expected):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+    normalized = normalize_persian(payload.text)
+    if not normalized:
+        raise HTTPException(status_code=422, detail="Text is empty after normalization")
+    tokens: list[dict[str, object]] = []
+    for index, token in enumerate(WORD_PATTERN.findall(normalized)):
+        is_word = bool(re.fullmatch(r"[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF0-9۰-۹]+(?:‌[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]+)*", token))
+        ipa = phonemize_word(token) if is_word and not token.isdigit() else ""
+        tokens.append({"index": index, "text": token, "kind": "word" if is_word else "punctuation", "ipa": ipa})
+    return {
+        "language": "fa",
+        "normalizedText": normalized,
+        "engine": "eSpeak NG",
+        "engineVersion": engine_version(),
+        "phonemeAlphabet": "IPA",
+        "status": "draft_requires_review",
+        "syllableSegmentation": False,
+        "tokens": tokens,
+    }
