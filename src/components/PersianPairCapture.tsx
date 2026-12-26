@@ -25,6 +25,7 @@ export function PersianPairCapture() {
   const chunksRef = useRef<BlobPart[]>([]);
   const startedAtRef = useRef(0);
   const timerRef = useRef<number | null>(null);
+  const urlsRef = useRef<string[]>([]);
 
   useEffect(() => () => {
     if (timerRef.current !== null) window.clearInterval(timerRef.current);
@@ -32,7 +33,8 @@ export function PersianPairCapture() {
     streamRef.current?.getTracks().forEach(track => track.stop());
     if (speech?.url) URL.revokeObjectURL(speech.url);
     if (singing?.url) URL.revokeObjectURL(singing.url);
-  }, [speech?.url, singing?.url]);
+    urlsRef.current.forEach(url => URL.revokeObjectURL(url));
+  }, []);
 
   const start = async (kind: TakeKind) => {
     setError('');
@@ -59,7 +61,9 @@ export function PersianPairCapture() {
         const durationMs = Math.max(0, Date.now() - startedAtRef.current);
         if (!blob.size) setError('فایل ضبط‌شده خالی است؛ دوباره تلاش کن.');
         else {
-          const saved = { blob, url: URL.createObjectURL(blob), mimeType: blob.type, durationMs };
+          const url = URL.createObjectURL(blob);
+          urlsRef.current.push(url);
+          const saved = { blob, url, mimeType: blob.type, durationMs };
           if (kind === 'speech') setSpeech(old => { if (old?.url) URL.revokeObjectURL(old.url); return saved; });
           else setSinging(old => { if (old?.url) URL.revokeObjectURL(old.url); return saved; });
         }
