@@ -66,3 +66,10 @@ The service uses eSpeak NG, which is GPL-3.0-or-later. Keep it as a separate ser
 MIDI import intentionally leaves note lyric slots blank. It must not assign one whole word to each MIDI note: Persian words may span multiple notes, and one syllable may be sustained across several notes. The Singing Lab therefore accepts a user-reviewed syllable sequence in performance order, checks that its item count exactly matches the imported note count, and only then applies the sequence. For melisma, repeat the same syllable for each note it spans. The individual note lyric fields remain editable afterward. Editing the source lyrics invalidates the IPA draft and previous note assignments.
 
 The eSpeak NG result is a per-word pronunciation draft. The UI allows manual IPA correction, but does not claim that word-level IPA is a syllabifier or that a machine has verified the lyric-to-note alignment.
+
+
+### On-demand browser G2P fallback
+
+The Singing Lab now has a no-host fallback using `@spelling-creator/spellophone@0.2.1`, a TypeScript eSpeak NG WebAssembly build. It is dynamically imported only when the user requests pronunciation analysis. The browser loads the eSpeak core and only the Persian (`fa`) dictionary from the pinned jsDelivr package endpoint; it does not download all language dictionaries or place a multi-gigabyte model in the APK. When the private phonemizer service is configured, the Worker route remains preferred; otherwise the local WASM engine is used. No audio or voice sample is sent to this G2P path.
+
+The package and underlying eSpeak NG are GPL-3.0-or-later. The full license text is included at `licenses/SPELLOPHONE-GPL-3.0.txt`. Preserve this notice and the corresponding source/license obligations in any distributed build. The WASM engine is only a lightweight text-to-phoneme frontend; it does not synthesize singing, create syllable boundaries, or replace the cloud singing model.
