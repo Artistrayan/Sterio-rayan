@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isValidAudioContentLength } from "./singing-control-plane.js";
+import { isValidAudioContentLength, handleSingingRequest } from "./singing-control-plane.js";
 
 const limit = 80 * 1024 * 1024;
 
@@ -21,8 +21,6 @@ test("rejects values above the configured limit and unsafe integers", () => {
   assert.equal(isValidAudioContentLength("9007199254740992", limit), false);
 });
 
-
-import { handleSingingRequest } from "./singing-control-plane.js";
 
 test("rejects singing requests without the personal access token", async () => {
   const request = new Request("https://worker.example/api/v1/voice/enrollments/test-id");
