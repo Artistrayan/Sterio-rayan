@@ -29,6 +29,7 @@ import {
 } from '../audio/musicTheory';
 import { playReferenceNote } from '../audio/backingSynth';
 import { LivePitchGuide, WaveformView } from './VisualizerCanvases';
+import { aiRequest } from '../lib/aiClient';
 
 const STUDIO_MIC_IMG = '/src/assets/images/studio_vocal_mic_1798069364832.jpg';
 
