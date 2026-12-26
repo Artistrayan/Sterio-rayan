@@ -1,0 +1,3 @@
+Cloudflare Pages production deployment trigger.
+Build command: npm run build
+Output directory: dist
