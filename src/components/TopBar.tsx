@@ -16,10 +16,11 @@ const TABS: { id: StudioTab; label: string }[] = [
   { id: 'lyrics', label: 'شعر' },
   { id: 'music', label: 'موسیقی' },
   { id: 'vocal', label: 'صدا و هارمونی' },
+  { id: 'singing', label: 'آزمایشگاه آواز' },
   { id: 'master', label: 'میکس و مستر' },
 ];
 
-export function TopBar({ activeTab, onChangeTab, onOpenExport }: TopBarProps) {
+export function TopBar({ activeTab, onChangeTab, onOpenExport, userEmail, onSignIn, onSignOut }: TopBarProps) {
   return (
     <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#0E0F12]/95 backdrop-blur-md pt-safe">
       <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-3 px-3 sm:h-16 sm:gap-8 sm:px-6">
