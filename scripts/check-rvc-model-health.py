@@ -56,6 +56,25 @@ except Exception as error:
 
 space_count = health.get("modelCount")
 catalog_ready = health.get("catalogReady", True)
+if health.get("status") != "ok" or not catalog_ready:
+    print(f"ERROR: GPU Space catalog is unhealthy ({health.get('catalogError') or 'unknown reason'}).")
+    sys.exit(1)
+
+try:
+    model_catalog = get_json(f"{SPACE_URL}/v1/rvc/models")
+except urllib.error.HTTPError as error:
+    print(f"ERROR: Authenticated RVC model catalog returned HTTP {error.code}; verify the Space HF_TOKEN.")
+    sys.exit(1)
+except Exception as error:
+    print(f"ERROR: Authenticated RVC model catalog check failed: {type(error).__name__}: {str(error)[:200]}")
+    sys.exit(1)
+
+if not isinstance(model_catalog.get("models"), list):
+    print("ERROR: Authenticated RVC model catalog response is malformed.")
+    sys.exit(1)
+if len(model_catalog["models"]) != space_count:
+    print("ERROR: Authenticated model catalog count differs from /health.")
+    sys.exit(1)
 print(f"Private model repository: {MODEL_REPO}")
 print(f"RVC checkpoints (.pth): {len(checkpoints)}")
 print(f"Index files (.index): {len(indexes)}")
