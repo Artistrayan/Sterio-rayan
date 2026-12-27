@@ -8,6 +8,12 @@ import './index.css';
 const LIVE_UPDATE_API = 'https://rayan-stereo-ai.rayan-market.workers.dev';
 const MINIMUM_NATIVE_VERSION_CODE = 144;
 
+async function removeLegacyServiceWorker(): Promise<void> {
+  if (!('serviceWorker' in navigator)) return;
+  const registrations = await navigator.serviceWorker.getRegistrations();
+  await Promise.all(registrations.map(registration => registration.unregister()));
+}
+
 async function initializeAndroidLiveUpdates(): Promise<void> {
   try {
     // Must run before any bundle-changing operation so rollback protection is active.
@@ -15,6 +21,12 @@ async function initializeAndroidLiveUpdates(): Promise<void> {
   } catch (error) {
     console.warn('[Rayan Stereo] Live Update readiness check failed; keeping the installed bundle.', error);
     return;
+  }
+
+  try {
+    await removeLegacyServiceWorker();
+  } catch (error) {
+    console.warn('[Rayan Stereo] Could not unregister the legacy PWA worker; continuing safely.', error);
   }
 
   try {
@@ -36,14 +48,17 @@ async function initializeAndroidLiveUpdates(): Promise<void> {
     const requiredVersionCode = Number(latest.minNativeVersionCode || MINIMUM_NATIVE_VERSION_CODE);
     if (!Number.isSafeInteger(installedVersionCode) || installedVersionCode < requiredVersionCode) return;
 
-    const [current, next, downloaded] = await Promise.all([
+    const [current, next, downloaded, blocked] = await Promise.all([
       LiveUpdate.getCurrentBundle(),
       LiveUpdate.getNextBundle(),
       LiveUpdate.getDownloadedBundles(),
+      LiveUpdate.getBlockedBundles(),
     ]);
 
     const bundleId = latest.bundleId;
     if (bundleId === current.bundleId || bundleId === next.bundleId) return;
+    // Never re-queue a bundle that previously failed the native readiness check and was rolled back.
+    if ((blocked.bundleIds || []).includes(bundleId)) return;
 
     if ((downloaded.bundleIds || []).includes(bundleId)) {
       await LiveUpdate.setNextBundle({bundleId});
