@@ -24,7 +24,7 @@ jobs:
     timeout-minutes: 5
     env:
       HF_TOKEN: ${{ secrets.HF_TOKEN }}
-      RVC_GPU_PROBE: ${{ inputs.probe_gpu || false }}
+      RVC_GPU_PROBE: true
     steps:
       - name: Checkout
         uses: actions/checkout@v4
