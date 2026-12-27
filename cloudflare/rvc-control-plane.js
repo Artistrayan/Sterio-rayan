@@ -46,6 +46,12 @@ export async function handleRvcRequest(request, env, url) {
   if (!path.startsWith("/api/v1/rvc/")) return null;
   if (request.method === "OPTIONS") return new Response(null, { status: 204 });
 
+  const expectedMethod = path === "/api/v1/rvc/capabilities" || path === "/api/v1/rvc/models"
+    ? "GET"
+    : path === "/api/v1/rvc/convert" ? "POST" : null;
+  if (!expectedMethod) return json({ error: "مسیر RVC پیدا نشد." }, 404);
+  if (request.method !== expectedMethod) return json({ error: "متد درخواست برای این مسیر پشتیبانی نمی‌شود." }, 405);
+
   const auth = await authenticate(request, env);
   if (auth.error) return auth.error;
   const provider = providerConfig(env);
