@@ -10,7 +10,7 @@ type SavedTake = { blob: Blob; url: string; mimeType: string; durationMs: number
 type InspectedTake = AudioQualityMetrics & { report: AudioQualityReport };
 const card = 'rounded-lg border border-white/10 bg-[#0E0F12] p-3 space-y-3';
 const button = 'rounded-lg px-3 py-2 text-xs font-semibold disabled:opacity-40';
-const MAX_RECORDING_MS = 120_000;
+const MAX_RECORDING_MS = 600_000;
 
 interface RayanDownloadBridge {
   saveFile(options: { filename: string; mimeType: string; dataBase64: string }): Promise<{ uri: string; location: string }>;
@@ -362,7 +362,7 @@ export function PersianPairCapture() {
   const pairReady = !!speech && !!singing && !!speechQuality && !!singingQuality;
   return <section className={card} dir="rtl">
     <div className="flex items-center gap-2 text-[#E8A33D]"><Mic size={17}/><h3 className="text-sm font-semibold text-[#F2F3F5]">ضبط جفت گفتار و آواز فارسی</h3></div>
-    <p className="text-xs leading-6 text-[#A4AAB6]">برای آموزش رفتار آواز فارسی، دو برداشت با دقیقاً یک متن لازم است: یک‌بار طبیعی صحبت کن و بار دوم همان متن را بخوان. ضبط‌ها فقط در همین مرورگر می‌مانند و هیچ فایلی آپلود نمی‌شود. هر برداشت حداکثر ۱۲۰ ثانیه است. فایل‌ها به‌صورت خودکار در حافظه محلی همین دستگاه ذخیره می‌شوند و با خروج از این بخش باقی می‌مانند.</p>
+    <p className="text-xs leading-6 text-[#A4AAB6]">برای آموزش رفتار آواز فارسی، دو برداشت با دقیقاً یک متن لازم است: یک‌بار طبیعی صحبت کن و بار دوم همان متن را بخوان. ضبط‌ها فقط در همین مرورگر می‌مانند و هیچ فایلی آپلود نمی‌شود. هر برداشت حداکثر ۱۰ دقیقه است. هنگام ضبط، صفحه را باز نگه دار و از قفل‌شدن گوشی جلوگیری کن. فایل‌ها به‌صورت خودکار در حافظه محلی همین دستگاه ذخیره می‌شوند و با خروج از این بخش باقی می‌مانند.</p>
     <textarea disabled={!!recording} value={text} onChange={event => {
       const next = event.target.value;
       if (normalizePersianText(next) !== normalizePersianText(text)) {
