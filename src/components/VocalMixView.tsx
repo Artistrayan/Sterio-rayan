@@ -272,7 +272,6 @@ export function VocalMixView({
               <div className="font-semibold text-[#34B87E]">
                 اعمال شد: {coachResult.presetLabel}
               </div>
-              <p className="text-[#F2F3F5]/90 leading-relaxed">{coachResult.summary}</p>
               {coachResult.coachingTips?.length > 0 && (
                 <ul className="list-disc pr-4 space-y-1 text-[#A4AAB6]">
                   {coachResult.coachingTips.map((t, i) => (
