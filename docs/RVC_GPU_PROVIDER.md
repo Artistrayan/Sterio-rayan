@@ -1,75 +1,41 @@
-# RVC GPU provider contract
+# RVC GPU provider — operational status
 
-Status: the private Cloudflare gateway and client UI are implemented. The GPU inference provider is **not deployed or configured**, so conversion remains disabled and no audio is uploaded to an external RVC provider.
+Last checked: 2026-12-27.
 
-## Purpose
+## Current verified state
 
-This service performs singing-to-singing voice conversion. It takes an existing singing performance and changes the vocal identity while preserving the source performance as much as the model permits. It does not generate singing from lyrics, create a melody, or produce accompaniment.
+- Cloudflare Worker rayan-stereo-ai is deployed; Cloudflare reports version 21 serving 100% of traffic.
+- The private Hugging Face Space health endpoint returned status=ok and modelCount=0 in the latest GitHub Actions health run.
+- The private model repository contains zero .pth checkpoints, zero .index files, and no training audio assets.
+- The GPU/CUDA endpoint exists in the Space source, but a real ZeroGPU/CUDA probe has not yet been run. A healthy Space HTTP endpoint does not prove that CUDA is available.
+- Therefore voice conversion is not ready. The remaining hard blocker is a trained, authorized voice checkpoint; GPU readiness must also be explicitly probed before an inference test.
 
-## Worker configuration
+## Architecture
 
-Set these as Cloudflare Worker secrets/variables (never in Pages or the client):
+The browser sends a personal access token to the Cloudflare Worker. The Worker authenticates the user and forwards the private Hugging Face bearer token server-side. The token must never be exposed to frontend code, logs, or repository files.
 
-- `RVC_GPU_URL`: HTTPS base URL of the private RVC inference API.
-- `RVC_GPU_SERVICE_TOKEN`: at least 32 characters; bearer credential accepted by the provider.
+The Space supports:
+- GET /health — public liveness and model-catalog status; no secrets are returned.
+- GET /v1/rvc/gpu-check — authenticated ZeroGPU/CUDA probe.
+- GET /v1/rvc/models — authenticated catalog of real checkpoints.
+- POST /v1/rvc/convert — authenticated singing-to-singing voice conversion.
 
-The existing `SINGING_PERSONAL_ACCESS_TOKEN` protects the private app endpoints. The Worker forwards a separate provider bearer token and the fixed owner scope `rayan-personal`.
+## Model requirements
 
-## Required provider API
+Upload a legitimately trained RVC .pth checkpoint to the private model repository Artistrayan/rayan-stereo-voice. An optional matching .index improves retrieval; when exactly one index exists it can be associated with the checkpoint automatically. Do not upload source recordings without explicit consent. The repository currently has no training dataset and no trained checkpoint.
 
-### GET /v1/rvc/models
+The current provider is an inference service, not a training service. ZeroGPU is a short-lived inference allocation and must not be presented as a reliable long-running model-training environment. A real training workflow needs an authorized voice dataset and a free GPU environment capable of sustained training; no paid hardware, credits, or billing may be enabled.
 
-Authorization: `Bearer <RVC_GPU_SERVICE_TOKEN>`
+## Free-tier policy
 
-Return at most 200 ready conversion models:
+The regular health check does not allocate GPU time. The manual GitHub Actions workflow has an optional probe_gpu=true input that performs one actual GPU/CUDA probe. Use it sparingly to preserve the free daily quota. Never configure a paid GPU fallback.
 
-```json
-{
-  "models": [
-    {
-      "id": "model-id",
-      "name": "Display name",
-      "language": "fa",
-      "status": "ready",
-      "task": "voice_conversion"
-    }
-  ]
-}
-```
+## Acceptance criteria
 
-Only `status=ready` and `task=voice_conversion` entries are exposed to the client. Do not list a model unless its weights and required feature index are loaded and usable.
-
-### POST /v1/rvc/convert
-
-Authorization: `Bearer <RVC_GPU_SERVICE_TOKEN>`
-
-Multipart fields:
-
-- `audio`: source singing audio (WAV, MP3, M4A, OGG or FLAC; maximum 30 MiB).
-- `modelId`: server-catalog model identifier.
-- `pitch`: integer -12 through +12 semitones.
-- `indexRate`: decimal 0 through 1.
-- `f0Method`: `rmvpe`, `harvest` or `crepe`.
-
-Return the converted vocal as `audio/wav`. The output must be a real audio-only WAV, never a placeholder, video container, or instrumental mix. Provider errors must use non-2xx HTTP status and a short plain-text or JSON error body.
-
-The Worker enforces private authentication, input bounds, strict model-id syntax, parameter ranges, output MIME validation, an 80 MiB streamed-output ceiling, no-store caching, and keeps provider credentials out of the browser.
-
-## GPU and free-tier decision
-
-Hugging Face ZeroGPU is suitable for a bounded prototype, not an always-on production promise: its documented free account quota is 5 GPU minutes/day and anonymous usage has a smaller shared quota. Do not enable billing, paid hardware, credits, or paid Spaces. Any public Space used for experiments must be reviewed for model/data licensing, privacy, API schema, and queue behavior before it is connected.
-
-## Model and voice rights
-
-A checkpoint is not automatically licensed for redistribution or commercial use merely because it is publicly downloadable. Record the model source, license, permitted uses, training-data provenance where available, and whether the voice owner consented. Do not silently add celebrity or third-party voice models to the private catalog. Only expose models whose use is authorized and whose license has been reviewed.
-
-## Acceptance checks before enabling conversion
-
-1. Provider health and model catalog are reachable over HTTPS with server-side authentication.
-2. Model weights and F0 extractor load successfully on the selected GPU.
-3. A short Persian singing sample completes a real conversion and returns a valid WAV.
-4. Listening checks confirm intelligible Persian consonants, stable pitch, no severe artifacts, and reasonable source-performance preservation.
-5. The provider does not retain source or converted audio beyond the documented short processing window.
-6. Free quota behavior and queue exhaustion are reported clearly; there is no paid fallback or automatic billing.
-
-Until these checks pass, `inferenceReady` must remain false.
+Do not mark RVC ready until all are true:
+1. Space liveness and model-catalog checks pass.
+2. An explicit GPU probe reports CUDA available and identifies a GPU.
+3. At least one real authorized checkpoint is loaded and listed.
+4. A short Persian singing sample completes a real conversion and returns a valid WAV.
+5. The output is listened to and checked for Persian consonant clarity, pitch stability, artifacts, and source-performance preservation.
+6. Source and converted audio are not persistently retained.
