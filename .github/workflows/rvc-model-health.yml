@@ -1,0 +1,29 @@
+name: Check private RVC model readiness
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/rvc-model-health.yml"
+      - "scripts/check-rvc-model-health.py"
+      - "hf-rvc-space/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-private-rvc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Inspect private checkpoint repository and GPU Space
+        run: python scripts/check-rvc-model-health.py
