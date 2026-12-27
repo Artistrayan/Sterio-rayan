@@ -6,9 +6,11 @@ workers_dev = true
 [observability]
 enabled = true
 
+[vars]
+RVC_GPU_URL = "https://artistrayan-rayan-stereo-rvc.hf.space"
+
 # Configure these as encrypted Worker secrets, never as plain-text vars:
 # GEMINI_API_KEY
 # SINGING_PERSONAL_ACCESS_TOKEN
-# SINGING_GPU_URL
-# SINGING_GPU_SERVICE_TOKEN
+# RVC_GPU_SERVICE_TOKEN
 # LIVE_UPDATE_PRIVATE_KEY (PKCS#8 PEM; signs self-hosted Android OTA bundles)
