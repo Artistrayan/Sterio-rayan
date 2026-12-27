@@ -18,7 +18,6 @@ from starlette.background import BackgroundTask
 from huggingface_hub import snapshot_download
 from infer_rvc_python import BaseLoader
 
-API_TOKEN = os.environ.get("RVC_API_TOKEN", "").strip()
 MODEL_REPO = os.environ.get("RVC_MODEL_REPO", "").strip()
 HF_TOKEN = os.environ.get("HF_TOKEN", "").strip()
 MODEL_ROOT = Path("/tmp/rayan-rvc-models")
@@ -63,10 +62,12 @@ def _load_catalog():
 
 
 def _authorized(authorization: Optional[str]):
-    if len(API_TOKEN) < 32:
-        raise HTTPException(503, "RVC_API_TOKEN is not configured.")
+    # A private Space is protected by Hugging Face itself; the same read token
+    # is checked again here so the API cannot be called through an alternate route.
+    if len(HF_TOKEN) < 32:
+        raise HTTPException(503, "HF_TOKEN is not configured.")
     supplied = authorization or ""
-    expected = "Bearer " + API_TOKEN
+    expected = "Bearer " + HF_TOKEN
     if not secrets.compare_digest(supplied.encode(), expected.encode()):
         raise HTTPException(401, "Unauthorized")
 
