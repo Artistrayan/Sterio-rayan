@@ -13,15 +13,16 @@ Rayan Stereo uses the open-source Capawesome Capacitor Live Update plugin (the C
 
 The active app session is not reloaded during recording or playback. A new bundle is selected on the next launch. A 15-second readiness timeout rolls back a bundle that fails to start, and rolled-back bundle IDs are blocked from being queued again.
 
-## Required Cloudflare Worker secret
+## One-time signing bootstrap
 
-The Worker service `rayan-stereo-ai` must have this secret:
+Run the GitHub Actions workflow **Bootstrap signed Android OTA** after configuring these repository Actions secrets:
 
-- Name: `LIVE_UPDATE_PRIVATE_KEY`
-- Type: Secret (not a plain-text variable)
-- Value: the complete PKCS#8 PEM private key supplied separately to the account owner.
+- `CLOUDFLARE_API_TOKEN`: a Cloudflare API token permitted to edit Workers scripts and secrets.
+- `CLOUDFLARE_ACCOUNT_ID`: the Cloudflare account ID that owns `rayan-stereo-ai`.
 
-Never commit the private key to GitHub, Pages, or this repository. The corresponding public key is embedded in `capacitor.config.json`; replacing the signing key requires a new native bootstrap APK.
+The workflow generates an RSA-2048 key pair on an ephemeral GitHub runner, stores the PKCS#8 private key as the encrypted `LIVE_UPDATE_PRIVATE_KEY` secret on the Worker, and commits only the public verification key into `capacitor.config.json`. The private key is never printed or committed. Run this bootstrap only once; rerunning it rotates the signing key and requires a new native bootstrap APK.
+
+After bootstrap completes, deploy the Worker and build/install the new signed Android bootstrap APK. The production smoke test must verify an actual RSA signature; missing signing configuration is a hard failure, not a successful skip.
 
 ## Native compatibility
 
