@@ -33,8 +33,7 @@ const manifestResponse = await fetch(manifestUrl, {cache: 'no-store'});
 if (manifestResponse.status === 503) {
   const error = await manifestResponse.json().catch(() => ({}));
   if (error.code === 'LIVE_UPDATE_SIGNING_KEY_MISSING') {
-    console.log('OTA metadata is live. RSA signing is waiting for the LIVE_UPDATE_PRIVATE_KEY Worker secret.');
-    process.exit(0);
+    throw new Error('OTA signing is NOT configured: add LIVE_UPDATE_PRIVATE_KEY as an encrypted secret to the rayan-stereo-ai Worker.');
   }
 }
 if (!manifestResponse.ok) {
