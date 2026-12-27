@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { AudioLines, Download, Loader2, RefreshCw, ShieldCheck, Wand2 } from "lucide-react";
-import { convertRvcVoice, getRvcCapabilities, getRvcModels, type RvcCapabilities, type RvcModel } from "../lib/rvcClient";
+import { convertRvcVoice, getRvcCapabilities, getRvcGpuCheck, getRvcModels, type RvcCapabilities, type RvcGpuCheck, type RvcModel } from "../lib/rvcClient";
 
 interface Props {
   personalToken: string;
@@ -11,6 +11,8 @@ const field = "w-full rounded-lg border border-white/[0.1] bg-[#0E0F12] px-3 py-
 export function RvcVoiceConverter({ personalToken }: Props) {
   const [capabilities, setCapabilities] = useState<RvcCapabilities | null>(null);
   const [models, setModels] = useState<RvcModel[]>([]);
+  const [gpu, setGpu] = useState<RvcGpuCheck | null>(null);
+  const [gpuBusy, setGpuBusy] = useState(false);
   const [modelId, setModelId] = useState("");
   const [source, setSource] = useState<File | null>(null);
   const [pitch, setPitch] = useState(0);
@@ -42,6 +44,20 @@ export function RvcVoiceConverter({ personalToken }: Props) {
       setError(e instanceof Error ? e.message : "بررسی موتور RVC ناموفق بود.");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleGpuCheck = async () => {
+    if (!personalToken || !capabilities?.providerConfigured) return;
+    setGpuBusy(true);
+    setError("");
+    try {
+      setGpu(await getRvcGpuCheck(auth));
+    } catch (e) {
+      setGpu(null);
+      setError(e instanceof Error ? e.message : "آزمون GPU ناموفق بود.");
+    } finally {
+      setGpuBusy(false);
     }
   };
 
@@ -79,9 +95,19 @@ export function RvcVoiceConverter({ personalToken }: Props) {
         </span>
       </div>
       <p className="text-[#A4AAB6]">{capabilities?.message || "برای بررسی وضعیت، کلید دسترسی خصوصی لازم است."}</p>
-      <button type="button" onClick={() => void refresh()} disabled={loading || !personalToken} className="mt-2 inline-flex items-center gap-1 text-[#E8A33D] disabled:opacity-40">
-        <RefreshCw size={13}/> بررسی دوباره
-      </button>
+      <div className="mt-2 flex flex-wrap items-center gap-3">
+        <button type="button" onClick={() => void refresh()} disabled={loading || !personalToken} className="inline-flex items-center gap-1 text-[#E8A33D] disabled:opacity-40">
+          <RefreshCw size={13}/> بررسی دوباره
+        </button>
+        <button type="button" onClick={() => void handleGpuCheck()} disabled={gpuBusy || loading || !capabilities?.providerConfigured} className="inline-flex items-center gap-1 text-[#E8A33D] disabled:opacity-40">
+          {gpuBusy ? <Loader2 size={13} className="animate-spin"/> : <ShieldCheck size={13}/>} آزمون GPU
+        </button>
+      </div>
+      {gpu && <div role="status" className="rounded-md border border-white/10 bg-[#15171C] p-2 text-[11px] text-[#A4AAB6]">
+        <span className={gpu.available && gpu.cuda ? "text-[#34B87E]" : "text-[#E8A33D]"}>{gpu.available && gpu.cuda ? "GPU آماده است" : "GPU در دسترس نیست"}</span>
+        {gpu.deviceName && <span> · {gpu.deviceName}</span>}
+        {gpu.memoryBytes !== null && <span> · {(gpu.memoryBytes / 1024 ** 3).toFixed(1)} GB VRAM</span>}
+      </div>}
     </div>
     <label className="block space-y-1.5">
       <span className="text-xs text-[#A4AAB6]">فایل آواز مبدأ (حداکثر ۳۰ مگابایت)</span>
