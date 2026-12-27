@@ -115,6 +115,34 @@ def health():
     return {"service": "rayan-rvc-gpu", "status": "ok", "modelCount": len(_MODELS)}
 
 
+@spaces.GPU(duration=60)
+def _probe_gpu():
+    import torch
+    available = bool(torch.cuda.is_available())
+    if not available:
+        return {"available": False, "cuda": False, "device": None, "deviceName": None, "memoryBytes": None}
+    device_index = torch.cuda.current_device()
+    properties = torch.cuda.get_device_properties(device_index)
+    return {
+        "available": True,
+        "cuda": True,
+        "device": device_index,
+        "deviceName": str(properties.name),
+        "memoryBytes": int(properties.total_memory),
+    }
+
+
+@api.get("/v1/rvc/gpu-check")
+def gpu_check(authorization: Optional[str] = Header(default=None)):
+    _authorized(authorization)
+    try:
+        result = _probe_gpu()
+        return {"service": "rayan-rvc-gpu", "status": "ready" if result["available"] else "unavailable", **result}
+    except Exception as exc:
+        # Do not expose internal paths, tokens, or full provider tracebacks.
+        raise HTTPException(503, "ZeroGPU probe failed: " + type(exc).__name__) from exc
+
+
 @api.get("/v1/rvc/models")
 def models(authorization: Optional[str] = Header(default=None)):
     _authorized(authorization)
