@@ -43,6 +43,8 @@ jobs:
         run: npm run test:worker
       - name: RVC conversion gateway security tests
         run: npm run test:rvc
+      - name: Signed live-update security tests
+        run: npm run test:live-update
 
   persian-phonemizer:
     runs-on: ubuntu-latest
