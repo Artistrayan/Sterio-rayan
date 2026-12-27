@@ -1,4 +1,5 @@
 import { handleSingingRequest } from "./singing-control-plane.js";
+import { handleRvcRequest } from "./rvc-control-plane.js";
 
 const ALLOWED_ORIGINS = new Set(["https://sterio-rayan.pages.dev","capacitor://localhost","https://localhost","http://localhost"]);
 const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
@@ -283,6 +284,8 @@ export default {
     if (origin && !ALLOWED_ORIGINS.has(origin)) return json(request,{error:"Origin مجاز نیست."},403);
     const url=new URL(request.url);
     if(request.method==="OPTIONS") return new Response(null,{status:204,headers:cors(origin)});
+    const rvcResponse = await handleRvcRequest(request,env,url);
+    if (rvcResponse) return new Response(rvcResponse.body, { status: rvcResponse.status, statusText: rvcResponse.statusText, headers: { ...Object.fromEntries(rvcResponse.headers), ...cors(origin) } });
     const singingResponse = await handleSingingRequest(request,env,url);
     if (singingResponse) return new Response(singingResponse.body, { status: singingResponse.status, statusText: singingResponse.statusText, headers: { ...Object.fromEntries(singingResponse.headers), ...cors(origin) } });
     if(url.pathname==="/api/health" && request.method==="GET") {
