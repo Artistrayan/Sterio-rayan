@@ -3,5 +3,15 @@
   "appName": "رایان استریو",
   "webDir": "dist",
   "androidScheme": "https",
-  "cleartext": false
+  "cleartext": false,
+  "plugins": {
+    "LiveUpdate": {
+      "autoBlockRolledBackBundles": true,
+      "autoDeleteBundles": false,
+      "defaultChannel": "production",
+      "httpTimeout": 60000,
+      "publicKey": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuiV+CAge0mDpchpmTjST\nY5w4r2yFmE3i3/ehEmpyIXY9e86FTfp9PCKHK3Y2WXLfs/JufWxO1Wv+Ra3HZoNx\nJW2HvD863QlhHMqKSRJZSZXOp4GyYfvSfaZ8d36gxGzh7rHGl/HDYk1fQMB+loDL\nKiTGq+gXQgYseJTp/m0fNtvG1g/x5Jh3/hS2pwKxnPsB/VNpW5zLnkrTP0L/OYX7\nROOA79D3eh3+rXWri6oYl54nZ1IuL0lnzKcqPX0iWnM+GcFbS6DQ6UUJawbCk4F/\nQYP38rY476JWblneZKFTki7JVhKEHyRHw4EUieSGfYlhpO8H6XLRsDMDarj+T9fB\nLwIDAQAB\n-----END PUBLIC KEY-----",
+      "readyTimeout": 15000
+    }
+  }
 }
