@@ -1,0 +1,30 @@
+name: Verify Rayan Stereo OTA release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/ota-smoke-test.yml"
+      - "scripts/smoke-test-live-update.mjs"
+      - "capacitor.config.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-live-update:
+    name: Verify published OTA manifest and signature
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify Worker release metadata and signature
+        env:
+          LIVE_UPDATE_WORKER_URL: https://rayan-stereo-ai.rayan-market.workers.dev
+        run: node scripts/smoke-test-live-update.mjs
