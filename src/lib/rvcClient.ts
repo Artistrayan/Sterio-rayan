@@ -6,6 +6,15 @@ export interface RvcModel {
   name: string;
   language: string;
 }
+export interface RvcGpuCheck {
+  service: "rayan-rvc-gpu";
+  status: "ready" | "unavailable";
+  available: boolean;
+  cuda: boolean;
+  device: number | null;
+  deviceName: string | null;
+  memoryBytes: number | null;
+}
 export interface RvcCapabilities {
   service: "rayan-rvc";
   access: "private";
@@ -39,6 +48,9 @@ async function rvcFetch(auth: RvcAuth, path: string, init: RequestInit = {}): Pr
 }
 export async function getRvcCapabilities(auth: RvcAuth): Promise<RvcCapabilities> {
   return (await rvcFetch(auth, "/api/v1/rvc/capabilities")).json() as Promise<RvcCapabilities>;
+}
+export async function getRvcGpuCheck(auth: RvcAuth): Promise<RvcGpuCheck> {
+  return (await rvcFetch(auth, "/api/v1/rvc/gpu-check")).json() as Promise<RvcGpuCheck>;
 }
 export async function getRvcModels(auth: RvcAuth): Promise<RvcModel[]> {
   const payload = await (await rvcFetch(auth, "/api/v1/rvc/models")).json() as { models: RvcModel[] };
