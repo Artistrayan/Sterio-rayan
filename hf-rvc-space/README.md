@@ -23,7 +23,7 @@ The private API requires Authorization: Bearer <HF_TOKEN>. Never put this token 
 
 ## Hardware
 
-Use Hugging Face ZeroGPU only. Do not enable paid hardware, credits, or billing. A successful /health response proves Space liveness only; it does not prove CUDA availability. Use the authenticated /v1/rvc/gpu-check endpoint for a real probe.
+Use Hugging Face ZeroGPU only. Do not enable paid hardware, credits, or billing. A real authenticated ZeroGPU probe was verified on 2026-12-27 and reported CUDA available on an NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb. A healthy GPU does not mean a trained voice model is available.
 
 ## API
 
@@ -40,4 +40,4 @@ Audio is processed in temporary directories. Do not add persistent audio storage
 
 ## Current readiness
 
-The model repository must contain a real trained .pth checkpoint before conversion can work. A zero-model catalog is a valid liveness state but is not inference readiness.
+The GPU and authenticated API are operational. The model repository still contains no trained .pth checkpoint or training dataset, so conversion remains unavailable until an authorized voice model is trained and uploaded.
