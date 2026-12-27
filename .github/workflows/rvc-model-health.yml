@@ -8,6 +8,12 @@ on:
       - "scripts/check-rvc-model-health.py"
       - "hf-rvc-space/**"
   workflow_dispatch:
+    inputs:
+      probe_gpu:
+        description: "Run one real ZeroGPU/CUDA probe (uses free GPU quota)"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -18,6 +24,7 @@ jobs:
     timeout-minutes: 5
     env:
       HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      RVC_GPU_PROBE: ${{ inputs.probe_gpu || false }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -26,4 +33,5 @@ jobs:
         with:
           python-version: "3.12"
       - name: Inspect private checkpoint repository and GPU Space
+        id: health
         run: python scripts/check-rvc-model-health.py
