@@ -6,6 +6,7 @@ on:
     paths:
       - "cloudflare/**"
       - ".github/workflows/deploy-worker.yml"
+      - "scripts/smoke-test-live-update.mjs"
   workflow_dispatch:
 
 permissions:
@@ -28,18 +29,17 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: Require production credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Missing GitHub Actions secret CLOUDFLARE_API_TOKEN"; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Missing GitHub Actions secret CLOUDFLARE_ACCOUNT_ID"; exit 1; }
       - name: Validate Worker bundle
         run: npx --yes wrangler@4 deploy --config cloudflare/wrangler.toml --dry-run
       - name: Deploy production Worker
-        if: github.ref == 'refs/heads/main' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
         run: npx --yes wrangler@4 deploy --config cloudflare/wrangler.toml
-
       - name: Verify production live-update manifest and RSA signature
-        if: github.ref == 'refs/heads/main' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
         env:
           LIVE_UPDATE_WORKER_URL: https://rayan-stereo-ai.rayan-market.workers.dev
         run: node scripts/smoke-test-live-update.mjs
-
-      - name: Explain skipped production deployment
-        if: github.ref == 'refs/heads/main' && (env.CLOUDFLARE_API_TOKEN == '' || env.CLOUDFLARE_ACCOUNT_ID == '')
-        run: echo "Worker source validated; production deployment skipped because Cloudflare GitHub secrets are not configured."
