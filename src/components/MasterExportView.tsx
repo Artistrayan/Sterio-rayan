@@ -76,9 +76,6 @@ export function MasterExportView({
               <h1 className="text-base font-semibold text-[#F2F3F5]">
                 میکسر چندکاناله استودیو رایان استریو
               </h1>
-              <p className="text-xs text-[#6F7685]">
-                تنظیم دقیق تعادل صدای خواننده، هم‌خوانی و موسیقی پس‌زمینه
-              </p>
             </div>
           </div>
 
@@ -148,9 +145,6 @@ export function MasterExportView({
               <h2 className="text-base font-semibold text-[#F2F3F5]">
                 مسترینگ نهایی و لیمیتر هوشمند
               </h2>
-              <p className="text-xs text-[#6F7685]">
-                بلندی استاندارد، درخشش متوازن و جلوگیری از دیستورشن
-              </p>
             </div>
             <label className="flex items-center gap-2 text-xs text-[#F2F3F5] cursor-pointer">
               <input
@@ -263,13 +257,6 @@ export function MasterExportView({
             <h2 className="text-base font-semibold text-[#F2F3F5]">
               خروجی و دانلود نهایی ترانه
             </h2>
-            <p className="text-xs leading-relaxed text-[#A4AAB6]">
-              تمامی تنظیمات اصلاح کوک (Auto-Tune)، تغییر تن زن و مرد، هم‌خوانی چندصدایی، اکولایزر، کمپرسور، ریورب، موسیقی پس‌زمینه و مسترینگ در یک فایل صوتی باکیفیت{' '}
-              <span dir="ltr" className="font-mono text-[#F2F3F5]">
-                44.1 kHz / 16-bit WAV
-              </span>{' '}
-              رندر می‌شوند.
-            </p>
             <div className="rounded-lg bg-[#0E0F12] border border-white/[0.06] p-3 text-xs space-y-1 text-[#A4AAB6]">
               <div>
                 نام اثر: <strong className="text-[#F2F3F5]">{songTitle}</strong>
