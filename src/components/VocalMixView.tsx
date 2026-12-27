@@ -166,7 +166,6 @@ export function VocalMixView({
             <div className="rounded-lg bg-[#0E0F12] p-3"><div className="text-[#6F7685]">دامنه بم/روشنایی</div><div className="mt-1 text-[#F2F3F5]">{Math.round(voiceIdentity.stats.mudRatio*100)}% / {Math.round(voiceIdentity.stats.brightnessRatio*100)}%</div></div>
             <div className="rounded-lg bg-[#0E0F12] p-3"><div className="text-[#6F7685]">مدت نمونه</div><div className="mt-1 text-[#F2F3F5]">{voiceIdentity.sourceDuration.toFixed(1)} ثانیه</div></div>
           </div>
-        ) : (
         )}
         {voiceIdentity && <p className="text-[11px] text-[#858B98]">آخرین به‌روزرسانی: {new Date(voiceIdentity.createdAt).toLocaleString('fa-IR')}</p>}
         {identityMessage && <p role="status" aria-live="polite" className="text-xs text-[#E8A33D]">{identityMessage}</p>}
