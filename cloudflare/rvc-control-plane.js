@@ -46,7 +46,7 @@ export async function handleRvcRequest(request, env, url) {
   if (!path.startsWith("/api/v1/rvc/")) return null;
   if (request.method === "OPTIONS") return new Response(null, { status: 204 });
 
-  const expectedMethod = path === "/api/v1/rvc/capabilities" || path === "/api/v1/rvc/models"
+  const expectedMethod = path === "/api/v1/rvc/capabilities" || path === "/api/v1/rvc/models" || path === "/api/v1/rvc/gpu-check"
     ? "GET"
     : path === "/api/v1/rvc/convert" ? "POST" : null;
   if (!expectedMethod) return json({ error: "مسیر RVC پیدا نشد." }, 404);
@@ -73,6 +73,23 @@ export async function handleRvcRequest(request, env, url) {
 
   if (!provider) {
     return json({ error: "موتور تبدیل صدای RVC هنوز به Worker متصل نشده است.", code: "RVC_ENGINE_UNAVAILABLE" }, 503);
+  }
+
+  if (path === "/api/v1/rvc/gpu-check" && request.method === "GET") {
+    const response = await fetch(`${provider.base}/v1/rvc/gpu-check`, {
+      headers: { Authorization: `Bearer ${provider.secret}`, "X-Rayan-Owner-Id": auth.ownerId, Accept: "application/json" },
+      signal: AbortSignal.timeout(90000),
+    });
+    let payload;
+    try { payload = await response.json(); } catch { return json({ error: "پاسخ آزمون GPU معتبر نیست.", code: "RVC_GPU_CHECK_INVALID" }, 502); }
+    if (!response.ok) return json({ error: payload.detail || "آزمون GPU در سرویس انجام نشد.", code: "RVC_GPU_CHECK_FAILED" }, response.status >= 500 ? 502 : 400);
+    if (payload.service !== "rayan-rvc-gpu" || typeof payload.available !== "boolean" || typeof payload.cuda !== "boolean") {
+      return json({ error: "ساختار نتیجه آزمون GPU معتبر نیست.", code: "RVC_GPU_CHECK_INVALID" }, 502);
+    }
+    return json({ service: payload.service, status: payload.status, available: payload.available, cuda: payload.cuda,
+      device: Number.isInteger(payload.device) ? payload.device : null,
+      deviceName: typeof payload.deviceName === "string" ? payload.deviceName.slice(0, 120) : null,
+      memoryBytes: Number.isSafeInteger(payload.memoryBytes) ? payload.memoryBytes : null });
   }
 
   if (path === "/api/v1/rvc/models" && request.method === "GET") {
