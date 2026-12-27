@@ -159,7 +159,7 @@ export function VocalMixView({
             {voiceIdentity ? 'به‌روزرسانی پروفایل من' : 'ثبت صدای من'}
           </button>
         </div>
-        {voiceIdentity ? (
+        {voiceIdentity && (
           <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
             <div className="rounded-lg bg-[#0E0F12] p-3"><div className="text-[#6F7685]">نت غالب</div><div className="mt-1 text-[#F2F3F5]">{voiceIdentity.stats.detectedNote ?? 'نامشخص'}</div></div>
             <div className="rounded-lg bg-[#0E0F12] p-3"><div className="text-[#6F7685]">RMS</div><div className="mt-1 text-[#F2F3F5]" dir="ltr">{voiceIdentity.stats.rmsDb.toFixed(1)} dB</div></div>
