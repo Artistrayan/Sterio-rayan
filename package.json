@@ -13,10 +13,11 @@
     "android:sync": "cap sync android",
     "test:worker": "node --test cloudflare/singing-control-plane.test.js",
     "test:persian": "tsx --test src/lib/persianText.test.ts",
-    "test": "npm run test:persian && npm run test:audio-quality && npm run test:syllable-alignment && npm run test:persian-phonemizer && npm run test:worker",
+    "test": "npm run test:persian && npm run test:audio-quality && npm run test:syllable-alignment && npm run test:persian-phonemizer && npm run test:worker && npm run test:rvc",
     "test:audio-quality": "tsx --test src/lib/audioQuality.test.ts",
     "test:syllable-alignment": "tsx --test src/lib/syllableAlignment.test.ts",
-    "test:persian-phonemizer": "tsx --test src/lib/persianPhonemizer.test.ts"
+    "test:persian-phonemizer": "tsx --test src/lib/persianPhonemizer.test.ts",
+    "test:rvc": "node --test cloudflare/rvc-control-plane.test.js"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
