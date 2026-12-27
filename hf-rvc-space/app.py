@@ -2,6 +2,7 @@ import os
 import re
 import secrets
 import shutil
+import subprocess
 import tempfile
 import threading
 import uuid
@@ -13,6 +14,7 @@ import spaces
 import soundfile as sf
 from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
 from huggingface_hub import snapshot_download
 from infer_rvc_python import BaseLoader
 
@@ -151,13 +153,21 @@ def convert(
         output_path = str(Path(workdir) / "converted.wav")
         with open(source_path, "wb") as target:
             target.write(content)
+        decoded_path = str(Path(workdir) / "source-decoded.wav")
         try:
-            sf.info(source_path)
+            decoded = subprocess.run(
+                ["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", source_path,
+                 "-acodec", "pcm_s16le", "-ar", "40000", decoded_path],
+                capture_output=True, timeout=45, check=False,
+            )
+            if decoded.returncode != 0 or not os.path.isfile(decoded_path):
+                raise ValueError("ffmpeg could not decode the uploaded audio")
+            sf.info(decoded_path)
         except Exception as exc:
             raise HTTPException(415, "Audio file could not be decoded.") from exc
         try:
             with _LOCK:
-                _run_conversion(source_path, output_path, modelId, pitch, indexRate, f0Method)
+                _run_conversion(decoded_path, output_path, modelId, pitch, indexRate, f0Method)
             if not os.path.isfile(output_path) or os.path.getsize(output_path) < 44:
                 raise RuntimeError("RVC returned an empty audio file.")
             if os.path.getsize(output_path) > MAX_OUTPUT:
@@ -175,7 +185,7 @@ def convert(
         response_path,
         media_type="audio/wav",
         filename="rayan-rvc-vocal.wav",
-        background=None,
+        background=BackgroundTask(os.remove, response_path),
         headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
     )
 
