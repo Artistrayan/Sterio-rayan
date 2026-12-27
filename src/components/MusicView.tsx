@@ -239,10 +239,7 @@ export function MusicView({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-base font-semibold text-[#F2F3F5]">منبع موسیقی پس‌زمینه</h2>
-              <p className="mt-0.5 text-xs text-[#6F7685]">
-                می‌توانید از ریتم‌ساز داخلی استفاده کنید یا فایل بی‌کلام خودتان را آپلود نمایید
-              </p>
-            </div>
+              </div>
             <div className="inline-flex rounded-lg border border-white/[0.08] bg-[#0E0F12] p-0.5 text-xs">
               <button
                 type="button"
@@ -416,9 +413,6 @@ export function MusicView({
               <h2 className="text-base font-semibold text-[#F2F3F5]">
                 صفحه ریتم‌سازی ۱۶ ضربه‌ای ({arrangement.name})
               </h2>
-              <p className="mt-0.5 text-xs text-[#6F7685]">
-                روی خانه‌ها کلیک کنید تا ضرب دلخواهتان ساخته شود · برای شنیدن دکمه پخش را بزنید
-              </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs">
               {[
