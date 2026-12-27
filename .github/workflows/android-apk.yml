@@ -8,7 +8,6 @@ on:
       - 'android/**'
       - 'native/**'
       - 'capacitor.config.*'
-      - 'scripts/**'
       - 'package.json'
       - 'bun.lock'
       - 'vite.config.ts'
