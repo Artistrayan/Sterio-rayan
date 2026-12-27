@@ -259,15 +259,9 @@ export function StudioRecordView({
 
         <div className="relative flex flex-col justify-between gap-6 p-6 md:flex-row md:items-end md:p-8">
           <div className="max-w-xl space-y-2.5">
-            <p className="text-xs font-medium text-[#E8A33D]">
-              استودیوی خوانندگی هوشمند · پیش‌نمایش زنده افکت و هم‌خوانی
-            </p>
             <h1 className="text-2xl font-bold tracking-tight text-[#F2F3F5] sm:text-3xl [text-wrap:balance]">
               صدای معمولی را با یک لمس به صدای خواننده استودیویی تبدیل کنید
             </h1>
-            <p className="text-sm leading-relaxed text-[#A4AAB6]">
-              روی ضبط بزنید، شعر را از روی صفحه بخوانید و همان لحظه صدای اصلاح‌شده، هارمونی زن و مرد و افکت‌های استودیویی را زنده در هدفون بشنوید.
-            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3 shrink-0">
@@ -314,9 +308,6 @@ export function StudioRecordView({
               <Wand2 className="h-4 w-4 text-[#E8A33D]" />
               <h2 className="text-base font-semibold text-[#F2F3F5]">از خوانش ساده تا ترانه کامل</h2>
             </div>
-            <p className="mt-1 text-xs leading-6 text-[#A4AAB6]">
-              شعر را حتی معمولی بخوان و ضبط کن؛ هوش مصنوعی گفتار را استخراج می‌کند، متن را به ترانه خوش‌وزن تبدیل می‌کند، گام و ریتم پیشنهاد می‌دهد و تنظیمات صدای خودت را اعمال می‌کند.
-            </p>
           </div>
           <span className="rounded-full border border-white/10 bg-[#0E0F12] px-3 py-1 text-[11px] text-[#A4AAB6]">
             {activeTakeBuffer ? `ضبط آماده · ${Math.round(activeTakeBuffer.duration)} ثانیه` : 'منتظر ضبط'}
@@ -346,9 +337,6 @@ export function StudioRecordView({
           )}
         </div>
 
-        <p className="text-[11px] leading-5 text-[#6F7685]">
-          در مرحله اول صدای ضبط‌شده خودت حفظ و با Auto-Tune، EQ، کمپرسور و هارمونی پردازش می‌شود. اجرای کامل با خواننده هوش مصنوعی، یک صدای تولیدشده مستقل است و صدای شخصی تو را کپی نمی‌کند.
-        </p>
 
         {songifyError && (
           <div role="alert" className="rounded-lg border border-[#E05252]/40 bg-[#E05252]/10 p-3 text-xs leading-5 text-[#F4A6A6]">
@@ -385,7 +373,6 @@ export function StudioRecordView({
 
       <section className="flex flex-col gap-2 rounded-xl border border-[#34B87E]/20 bg-[#15171C] p-4">
         <h2 className="text-sm font-semibold text-[#34B87E]">ضبط ایزوله صدای خواننده</h2>
-        <p className="text-xs leading-6 text-[#A4AAB6]">فایل برداشت فقط از ورودی میکروفون ساخته می‌شود. ریتم‌ساز ۱۶ ضربه‌ای و فایل موسیقی پس‌زمینه در مسیر ضبط اجرا یا ترکیب نمی‌شوند؛ برای شنود زنده هنگام ضبط از هدفون استفاده کن.</p>
       </section>
 
       <section className="rounded-xl border border-[#34B87E]/20 bg-[#15171C] px-4 py-3 text-xs text-[#A4AAB6]">
@@ -403,9 +390,6 @@ export function StudioRecordView({
                 <h2 className="text-base font-semibold text-[#F2F3F5]">
                   حالت صدای خواننده و پیش‌نمایش زنده
                 </h2>
-                <p className="mt-0.5 text-xs text-[#A4AAB6]">
-                  تغییر لحظه‌ای شخصیت صدا و شنیدن افکت‌ها هنگام ضبط
-                </p>
               </div>
               <button
                 type="button"
