@@ -28,37 +28,51 @@ F0_MAP = {"rmvpe": "rmvpe+", "harvest": "harvest", "crepe": "crepe"}
 _LOCK = threading.Lock()
 _MODELS = {}
 _LOADER = None
+_CATALOG_ERROR = None
 
 
 def _load_catalog():
-    global _MODELS
+    global _MODELS, _CATALOG_ERROR
+    _MODELS = {}
+    _CATALOG_ERROR = None
     if not MODEL_REPO:
-        _MODELS = {}
+        _CATALOG_ERROR = "ModelRepositoryNotConfigured"
         return
-    MODEL_ROOT.mkdir(parents=True, exist_ok=True)
-    snapshot_download(
-        repo_id=MODEL_REPO,
-        repo_type="model",
-        token=HF_TOKEN or None,
-        local_dir=str(MODEL_ROOT),
-        allow_patterns=["*.pth", "*.index"],
-    )
-    found = {}
-    for model_path in MODEL_ROOT.rglob("*.pth"):
-        if not model_path.is_file() or model_path.stat().st_size < 1024 * 1024:
-            continue
-        model_id = model_path.stem
-        if not MODEL_ID_RE.fullmatch(model_id):
-            continue
-        index_path = model_path.with_suffix(".index")
-        found[model_id] = {
-            "id": model_id,
-            "name": model_id.replace("_", " "),
-            "language": "fa",
-            "model": model_path,
-            "index": index_path if index_path.is_file() else None,
-        }
-    _MODELS = found
+    try:
+        MODEL_ROOT.mkdir(parents=True, exist_ok=True)
+        for pattern in ("*.pth", "*.index"):
+            for stale_file in MODEL_ROOT.rglob(pattern):
+                if stale_file.is_file():
+                    stale_file.unlink()
+        snapshot_download(
+            repo_id=MODEL_REPO,
+            repo_type="model",
+            token=HF_TOKEN or None,
+            local_dir=str(MODEL_ROOT),
+            allow_patterns=["*.pth", "*.index"],
+        )
+        indexes = [path for path in MODEL_ROOT.rglob("*.index") if path.is_file() and path.stat().st_size > 0]
+        found = {}
+        for model_path in MODEL_ROOT.rglob("*.pth"):
+            if not model_path.is_file() or model_path.stat().st_size < 1024 * 1024:
+                continue
+            model_id = model_path.stem
+            if not MODEL_ID_RE.fullmatch(model_id):
+                continue
+            index_path = model_path.with_suffix(".index")
+            if not index_path.is_file() and len(indexes) == 1:
+                index_path = indexes[0]
+            found[model_id] = {
+                "id": model_id,
+                "name": model_id.replace("_", " "),
+                "language": "fa",
+                "model": model_path,
+                "index": index_path if index_path.is_file() else None,
+            }
+        _MODELS = found
+    except Exception as exc:
+        _MODELS = {}
+        _CATALOG_ERROR = type(exc).__name__
 
 
 def _authorized(authorization: Optional[str]):
@@ -112,7 +126,13 @@ def startup():
 
 @api.get("/health")
 def health():
-    return {"service": "rayan-rvc-gpu", "status": "ok", "modelCount": len(_MODELS)}
+    return {
+        "service": "rayan-rvc-gpu",
+        "status": "ok" if _CATALOG_ERROR is None else "degraded",
+        "modelCount": len(_MODELS),
+        "catalogReady": _CATALOG_ERROR is None,
+        "catalogError": _CATALOG_ERROR,
+    }
 
 
 @spaces.GPU(duration=60)
