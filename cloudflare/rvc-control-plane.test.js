@@ -48,3 +48,63 @@ test("RVC conversion validates model, pitch and source audio before provider acc
   assert.equal(res.status, 400);
   assert.match((await res.json()).error, /مدل RVC معتبر/);
 });
+
+
+test("RVC GPU check proxies the private bearer token and validates the provider response", async () => {
+  const originalFetch = globalThis.fetch;
+  let receivedAuthorization = "";
+  globalThis.fetch = async (input, init = {}) => {
+    receivedAuthorization = new Headers(init.headers).get("Authorization") || "";
+    assert.equal(String(input), "https://rvc.example/v1/rvc/gpu-check");
+    return Response.json({
+      service: "rayan-rvc-gpu",
+      status: "ready",
+      available: true,
+      cuda: true,
+      device: 0,
+      deviceName: "Test GPU",
+      memoryBytes: 8 * 1024 ** 3,
+    });
+  };
+  try {
+    const req = request("/api/v1/rvc/gpu-check");
+    const res = await handleRvcRequest(req, {
+      SINGING_PERSONAL_ACCESS_TOKEN: token,
+      RVC_GPU_URL: "https://rvc.example",
+      RVC_GPU_SERVICE_TOKEN: "private-provider-token-that-is-not-client-visible",
+    }, new URL(req.url));
+    assert.equal(res.status, 200);
+    assert.equal(receivedAuthorization, "Bearer private-provider-token-that-is-not-client-visible");
+    const body = await res.json();
+    assert.equal(body.available, true);
+    assert.equal(body.cuda, true);
+    assert.equal(body.deviceName, "Test GPU");
+    assert.equal(JSON.stringify(body).includes("private-provider-token"), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("RVC model catalog exposes only valid ready voice-conversion models", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({
+    models: [
+      { id: "rayan_voice", name: "Rayan Voice", language: "fa", status: "ready", task: "voice_conversion" },
+      { id: "../invalid", name: "Invalid", status: "ready", task: "voice_conversion" },
+      { id: "not_ready", name: "Not Ready", status: "training", task: "voice_conversion" },
+      { id: "tts_model", name: "TTS", status: "ready", task: "text_to_speech" },
+    ],
+  });
+  try {
+    const req = request("/api/v1/rvc/models");
+    const res = await handleRvcRequest(req, {
+      SINGING_PERSONAL_ACCESS_TOKEN: token,
+      RVC_GPU_URL: "https://rvc.example",
+      RVC_GPU_SERVICE_TOKEN: "private-provider-token-that-is-not-client-visible",
+    }, new URL(req.url));
+    assert.equal(res.status, 200);
+    assert.deepEqual((await res.json()).models.map(model => model.id), ["rayan_voice"]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
