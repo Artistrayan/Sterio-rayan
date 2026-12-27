@@ -6,6 +6,7 @@ on:
     paths:
       - "cloudflare/**"
       - ".github/workflows/deploy-worker.yml"
+      - ".github/workflows/bootstrap-ota-signing.yml"
       - "scripts/smoke-test-live-update.mjs"
   workflow_dispatch:
 
