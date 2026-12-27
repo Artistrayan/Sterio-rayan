@@ -33,9 +33,14 @@ siblings = model_data.get("siblings", [])
 files = [item.get("rfilename", "") for item in siblings]
 checkpoints = sorted(name for name in files if name.lower().endswith(".pth"))
 indexes = sorted(name for name in files if name.lower().endswith(".index"))
+audio_extensions = (".wav", ".flac", ".mp3", ".m4a", ".ogg", ".opus")
+audio_dataset_files = [name for name in files if name.lower().endswith(audio_extensions)]
+archives = [name for name in files if name.lower().endswith((".zip", ".tar", ".tar.gz", ".tgz"))]
 print(f"Private model repository: {MODEL_REPO}")
 print(f"RVC checkpoints (.pth): {len(checkpoints)}")
 print(f"Index files (.index): {len(indexes)}")
+print(f"Raw audio dataset files: {len(audio_dataset_files)}")
+print(f"Dataset archives: {len(archives)}")
 for name in checkpoints[:20]:
     matching_index = name[:-4] + ".index"
     print(f"  checkpoint: {name} | matching index: {'yes' if matching_index in indexes else 'no'}")
