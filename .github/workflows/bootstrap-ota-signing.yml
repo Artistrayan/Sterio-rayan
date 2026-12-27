@@ -24,6 +24,19 @@ jobs:
           ref: main
           token: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Detect existing OTA signing keypair
+        id: signing-state
+        shell: bash
+        run: |
+          set -euo pipefail
+          if node --input-type=module -e "import fs from 'node:fs'; const c=JSON.parse(fs.readFileSync('capacitor.config.json','utf8')); process.exit(typeof c.plugins?.LiveUpdate?.publicKey === 'string' && c.plugins.LiveUpdate.publicKey.includes('BEGIN PUBLIC KEY') ? 0 : 1)"; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+            echo "An OTA public key is already pinned; preserving the existing Worker private key."
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "No OTA public key is pinned; a new signing pair will be created."
+          fi
+
       - name: Require Cloudflare deployment credentials
         shell: bash
         run: |
@@ -32,6 +45,7 @@ jobs:
           test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Missing CLOUDFLARE_ACCOUNT_ID repository secret"; exit 1; }
 
       - name: Generate an RSA-2048 signing pair
+        if: steps.signing-state.outputs.configured != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -42,12 +56,14 @@ jobs:
           test -s "$RUNNER_TEMP/rayan-ota-public.pem"
 
       - name: Store private signing key in Cloudflare Worker
+        if: steps.signing-state.outputs.configured != 'true'
         shell: bash
         run: |
           set -euo pipefail
           npx --yes wrangler@4 secret put LIVE_UPDATE_PRIVATE_KEY --config cloudflare/wrangler.toml < "$RUNNER_TEMP/rayan-ota-private.pem"
 
       - name: Pin public verification key in Capacitor config
+        if: steps.signing-state.outputs.configured != 'true'
         shell: bash
         run: |
           set -euo pipefail
