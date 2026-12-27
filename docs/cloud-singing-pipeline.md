@@ -1,6 +1,6 @@
 # Cloud Singing Pipeline — Implementation Contract
 
-Status: architecture contract only. No singing model, GPU provider, or production inference endpoint is currently deployed.
+Status: architecture contract for Persian speech-to-singing. A separate RVC singing-to-singing GPU provider is deployed and its ZeroGPU/CUDA path is verified, but it has no trained checkpoint yet. No Persian lyrics-to-singing model or production speech-to-singing endpoint is deployed.
 
 ## Product scope
 
@@ -19,10 +19,10 @@ Speech-to-singing is not equivalent to EQ, pitch correction, voice conversion, o
 
 - Web/PWA: React + Vite; mobile client records and plays audio.
 - Existing API client: `src/lib/aiClient.ts`.
-- Existing Cloudflare Worker: `cloudflare/worker.js`, currently handles Gemini text/song-planning and Lyria audio generation.
+- Existing Cloudflare Worker: `cloudflare/worker.js`, handles Gemini text/song-planning, Lyria full-song generation, and a separate authenticated RVC voice-conversion control plane.
 - Existing Pages Functions: `functions/api/*`.
 - The current Lyria `/api/ai/song-audio` route produces a full song and is explicitly **not** suitable for this vocal-only feature.
-- No account authentication/ownership layer for voice enrollment was found in the current client/API paths reviewed. Do not expose a paid GPU job or accept persistent voice samples until authenticated ownership and abuse controls exist.
+- The RVC control plane uses a personal access token and a server-side provider token, but it is not an owner-scoped enrollment/job system for the Persian speech-to-singing contract. Do not treat it as satisfying voice-enrollment ownership, consent, deletion, or abuse-control requirements.
 
 ## Required service boundaries
 
@@ -87,9 +87,9 @@ SoulX-Singer is a candidate for controlled singing synthesis/voice conversion, b
 
 ## Current blockers
 
-- No GPU provider has been selected or authorized.
-- No production GPU endpoint or model weights are deployed.
-- Persian singing synthesis has not passed an end-to-end quality test.
-- The reviewed application paths do not yet provide authenticated user identity and owner-scoped voice enrollment.
+- The RVC GPU provider is deployed and CUDA is verified, but its private model repository has no trained .pth checkpoint, .index file, or authorized training dataset.
+- RVC is source-singing voice conversion; it does not satisfy Persian lyrics-to-singing or speech-to-singing.
+- No Persian speech-to-singing model or production endpoint is deployed, and Persian singing synthesis has not passed an end-to-end quality test.
+- The reviewed application paths do not yet provide a complete owner-scoped voice-enrollment/job system with consent, retention, deletion, and abuse controls.
 
 Until these blockers are resolved, the app must describe the feature as unavailable/in development and must not upload private voice samples to an unverified endpoint.
