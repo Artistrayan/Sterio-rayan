@@ -227,11 +227,6 @@ export function MusicView({
             </span>
           </button>
 
-          {aiNotes && (
-            <p className="text-xs leading-relaxed text-[#A4AAB6] border-t border-white/[0.08] pt-3">
-              {aiNotes}
-            </p>
-          )}
         </section>
 
         {/* Source Selector + Key / BPM / Scale + Presets */}
