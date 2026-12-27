@@ -21,8 +21,8 @@ const field = 'w-full rounded-lg border border-white/[0.1] bg-[#0E0F12] px-3 py-
 
 export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Props) {
   const [lyrics, setLyrics] = useState(initialLyrics);
-  const [personalToken, setPersonalToken] = useState(() => sessionStorage.getItem('rayan_singing_personal_token_v1') || '');
-  const [tokenDraft, setTokenDraft] = useState(() => sessionStorage.getItem('rayan_singing_personal_token_v1') || '');
+  const [personalToken, setPersonalToken] = useState(() => { const saved = localStorage.getItem('rayan_singing_personal_token_v1') || sessionStorage.getItem('rayan_singing_personal_token_v1') || ''; if (saved) { localStorage.setItem('rayan_singing_personal_token_v1', saved); sessionStorage.removeItem('rayan_singing_personal_token_v1'); } return saved; });
+  const [tokenDraft, setTokenDraft] = useState(() => localStorage.getItem('rayan_singing_personal_token_v1') || sessionStorage.getItem('rayan_singing_personal_token_v1') || '');
   const [capabilities, setCapabilities] = useState<SingingCapabilities | null>(null);
   const [capabilitiesBusy, setCapabilitiesBusy] = useState(false);
   const [sample, setSample] = useState<Blob | null>(null);
@@ -230,9 +230,9 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
     <PersianPairCapture />
     <section className={panel}>
       <div className="flex items-center gap-2 text-[#E8A33D]"><ShieldCheck size={20}/><h2 className="font-semibold text-[#F2F3F5]">اتصال قابلیت‌های ابری (اختیاری برای ضبط)</h2></div>
-      <p className="text-sm leading-6 text-[#A4AAB6]">برای بررسی وضعیت سرویس‌های خصوصی و قابلیت‌های پردازش ابری، کلید دسترسی شخصی لازم است. این کلید فقط تا پایان نشست فعلی مرورگر نگهداری می‌شود و در GitHub یا کد برنامه ذخیره نمی‌شود. می‌توانی فعلاً ضبط را بدون آن انجام بدهی.</p>
+      <p className="text-sm leading-6 text-[#A4AAB6]">برای بررسی وضعیت سرویس‌های خصوصی و قابلیت‌های پردازش ابری، کلید دسترسی شخصی لازم است. کلید پس از یک‌بار ثبت، روی همین دستگاه در حافظه محلی مرورگر نگهداری می‌شود تا در دفعات بعد نیاز به کپی‌کردن دوباره نباشد؛ در GitHub یا کد برنامه ذخیره نمی‌شود. روی دستگاه مشترک از این گزینه استفاده نکن. می‌توانی فعلاً ضبط را بدون آن انجام بدهی.</p>
       <input type="password" autoComplete="off" value={tokenDraft} onChange={e=>setTokenDraft(e.target.value)} placeholder="کلید دسترسی شخصی" className={field} dir="ltr"/>
-      <button onClick={()=>{const value=tokenDraft.trim();if(value.length<32){setError('کلید دسترسی باید معتبر باشد.');return;}sessionStorage.setItem('rayan_singing_personal_token_v1',value);setPersonalToken(value);setError('');}} className="w-full rounded-lg bg-[#E8A33D] px-4 py-3 text-sm font-semibold text-[#0E0F12]">اتصال قابلیت‌های ابری</button>
+      <button onClick={()=>{const value=tokenDraft.trim();if(value.length<32){setError('کلید دسترسی باید معتبر باشد.');return;}localStorage.setItem('rayan_singing_personal_token_v1',value);sessionStorage.removeItem('rayan_singing_personal_token_v1');setPersonalToken(value);setError('');}} className="w-full rounded-lg bg-[#E8A33D] px-4 py-3 text-sm font-semibold text-[#0E0F12]">اتصال قابلیت‌های ابری</button>
       {error && <p role="alert" className="text-xs text-[#F4A6A6]">{error}</p>}
     </section>
   </div>;
