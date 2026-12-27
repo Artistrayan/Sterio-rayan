@@ -10,7 +10,7 @@
       "autoDeleteBundles": false,
       "defaultChannel": "production",
       "httpTimeout": 60000,
-      "publicKey": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA8MdGBF4odFGSQbjN2dd3\nKBYXfVu7mLlvI7KE1QF0oihrvlugi8gwEF3z4mk4BiHKu87+mI9XJGNlXoxk90lW\n2Wrlg/qNYzxk1D5/g7oJyRrggrsI7YgoiialbVwAQLhLYiTo/8O3gH390GzqJdLX\nLykLjn1gxITpMyctKffQKzEVTbjBfjFljwT7JLpD4U0N4Vj0XlR/mpbpadAKZUgt\n+VPKaJGXQ2T/6KJJnNAiIGlbUGsk+TSw9N3EftoPCldMfNHrBnquvysjuGF6VVyW\nqBM19u+uXu1jfdYbAwdp73wHprEz9kncrRuggqbinaH0qHSJ0sQ4pFv8czO3olgK\nawIDAQAB\n-----END PUBLIC KEY-----",
+      "publicKey": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAw105RRjtCrkZfsrZ2x5T\nj83JWKiFDBxvhsRJJ71TAC2BqaXuUsxk2bHC6OMM8fcxkV9X6b8LuxROALPE8DG4\npipUtqnU7dCKBCi+G8sz7lnXbKTQ2WdSdzv7sHQWKkr+MikJR+LXbYngaEweAM+z\nNxSV3GgFYgyi4aou8wdpXCctZ+Y7KTlFhSP7n0EjUdbJefHernB2CKLdrMKuRPSY\ntdbt+AQnUDzDzvA1Md5Aaxzl+SX/loLthEU1WqVLALwlwEFzji4T788sjIZ5mI/2\nT+EhaC2nAfyJr0eYwq5w5R8JKUlr2Fi74br2lEYFVowkTn/3Koz8AJ6nycKMvPl8\ncQIDAQAB\n-----END PUBLIC KEY-----",
       "readyTimeout": 15000
     }
   }
