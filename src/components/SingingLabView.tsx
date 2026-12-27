@@ -326,7 +326,6 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
       {audioUrl && <div className="space-y-3"><audio controls src={audioUrl} className="w-full"/><a href={audioUrl} download="rayan-vocal-only.wav" className="block rounded-lg border border-[#34B87E]/40 px-4 py-3 text-center text-sm text-[#34B87E]">دریافت فایل WAV صدای خواننده</a></div>}
       {!terminal.has(job.status) && <button onClick={handleCancel} disabled={jobBusy} className="w-full rounded-lg border border-white/10 px-4 py-2 text-xs text-[#F4A6A6]">لغو پردازش</button>}
     </section>}
-    <RvcVoiceConverter personalToken={personalToken} />
     {error && <div role="alert" className="rounded-lg border border-[#E05252]/40 bg-[#E05252]/10 p-3 text-xs leading-6 text-[#F4A6A6]">{error}</div>}
   </div>;
 }
