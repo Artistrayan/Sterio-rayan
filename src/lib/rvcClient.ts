@@ -1,0 +1,67 @@
+export interface RvcAuth {
+  getPersonalToken: () => string;
+}
+export interface RvcModel {
+  id: string;
+  name: string;
+  language: string;
+}
+export interface RvcCapabilities {
+  service: "rayan-rvc";
+  access: "private";
+  providerConfigured: boolean;
+  inferenceReady: boolean;
+  conversion: "singing-to-singing-voice-conversion";
+  sourceRequired: "singing-audio";
+  output: { format: "wav"; accompaniment: false };
+  message: string;
+}
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL ||
+  (import.meta.env.DEV ? "" : "https://rayan-stereo-ai.rayan-market.workers.dev");
+
+async function rvcFetch(auth: RvcAuth, path: string, init: RequestInit = {}): Promise<Response> {
+  const token = auth.getPersonalToken();
+  if (!token) throw new Error("کلید دسترسی شخصی را وارد کن.");
+  const headers = new Headers(init.headers);
+  headers.set("X-Rayan-Personal-Token", token);
+  headers.set("Accept", headers.get("Accept") || "application/json");
+  const response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers, credentials: "omit", cache: "no-store" });
+  if (!response.ok) {
+    let message = "درخواست تبدیل صدای RVC ناموفق بود.";
+    try {
+      const payload = await response.json() as { error?: string };
+      if (payload.error) message = payload.error;
+    } catch {}
+    throw new Error(message);
+  }
+  return response;
+}
+export async function getRvcCapabilities(auth: RvcAuth): Promise<RvcCapabilities> {
+  return (await rvcFetch(auth, "/api/v1/rvc/capabilities")).json() as Promise<RvcCapabilities>;
+}
+export async function getRvcModels(auth: RvcAuth): Promise<RvcModel[]> {
+  const payload = await (await rvcFetch(auth, "/api/v1/rvc/models")).json() as { models: RvcModel[] };
+  return payload.models;
+}
+export async function convertRvcVoice(auth: RvcAuth, input: {
+  audio: Blob;
+  modelId: string;
+  pitch: number;
+  indexRate: number;
+  f0Method: "rmvpe" | "harvest" | "crepe";
+}): Promise<Blob> {
+  const form = new FormData();
+  const ext = input.audio.type.includes("wav") ? "wav" : input.audio.type.includes("mpeg") ? "mp3" : input.audio.type.includes("ogg") ? "ogg" : input.audio.type.includes("flac") ? "flac" : "m4a";
+  form.set("audio", input.audio, `rayan-singing-source.${ext}`);
+  form.set("modelId", input.modelId);
+  form.set("pitch", String(input.pitch));
+  form.set("indexRate", String(input.indexRate));
+  form.set("f0Method", input.f0Method);
+  const response = await rvcFetch(auth, "/api/v1/rvc/convert", { method: "POST", body: form, headers: { Accept: "audio/wav" } });
+  const blob = await response.blob();
+  if (!blob.size || !["audio/wav", "audio/x-wav", "application/octet-stream"].includes(blob.type)) {
+    throw new Error("خروجی موتور RVC فایل WAV معتبر نیست.");
+  }
+  return blob;
+}
