@@ -153,9 +153,6 @@ export function VocalMixView({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-semibold text-[#F2F3F5]">پروفایل آکوستیکی صدای من</h2>
-            <p className="mt-1 text-xs leading-5 text-[#A4AAB6]">
-              ویژگی‌های اندازه‌گیری‌شده از صدای ضبط‌شده برای تنظیم شخصی EQ، کمپرسور و کوک ذخیره می‌شود.
-            </p>
           </div>
           <button type="button" onClick={handleSaveVoiceIdentity} disabled={!activeTakeBuffer}
             className="rounded-lg bg-[#E8A33D] px-4 py-2 text-xs font-semibold text-[#0E0F12] disabled:opacity-40">
@@ -170,13 +167,8 @@ export function VocalMixView({
             <div className="rounded-lg bg-[#0E0F12] p-3"><div className="text-[#6F7685]">مدت نمونه</div><div className="mt-1 text-[#F2F3F5]">{voiceIdentity.sourceDuration.toFixed(1)} ثانیه</div></div>
           </div>
         ) : (
-          <p className="text-xs text-[#6F7685]">هنوز پروفایلی ثبت نشده است. یک نمونه واضح ضبط کن و اینجا ثبتش کن.</p>
         )}
-        <p className="text-[11px] leading-5 text-[#6F7685]">
-          شفاف‌سازی: فعلاً فقط مشخصات عددی صدا روی همین دستگاه ذخیره می‌شود؛ فایل صوتی آپلود نمی‌شود و این مرحله هنوز آموزش مدل تقلید صدا یا تولید آواز از متن نیست.
-        </p>
         {voiceIdentity && <p className="text-[11px] text-[#858B98]">آخرین به‌روزرسانی: {new Date(voiceIdentity.createdAt).toLocaleString('fa-IR')}</p>}
-        {!activeTakeBuffer && <p className="text-[11px] text-[#E8A33D]">برای فعال‌شدن به‌روزرسانی، یک برداشت را از بخش استودیو ضبط انتخاب کن.</p>}
         {identityMessage && <p role="status" aria-live="polite" className="text-xs text-[#E8A33D]">{identityMessage}</p>}
       </section>
 
@@ -329,9 +321,6 @@ export function VocalMixView({
               <h2 className="text-base font-semibold text-[#F2F3F5]">
                 هارمونی و هم‌خوانی هوشمند (زن و مرد / چندصدایی)
               </h2>
-              <p className="text-xs text-[#6F7685]">
-                هماهنگ با گام فعال ترانه · قابل شنیدن به‌صورت زنده هنگام ضبط و اعمال روی خروجی نهایی
-              </p>
             </div>
           </div>
 
