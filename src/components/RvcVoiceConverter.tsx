@@ -1,0 +1,126 @@
+import { useEffect, useMemo, useState } from "react";
+import { AudioLines, Download, Loader2, RefreshCw, ShieldCheck, Wand2 } from "lucide-react";
+import { convertRvcVoice, getRvcCapabilities, getRvcModels, type RvcCapabilities, type RvcModel } from "../lib/rvcClient";
+
+interface Props {
+  personalToken: string;
+}
+const panel = "rounded-xl border border-white/[0.08] bg-[#15171C] p-5 space-y-4";
+const field = "w-full rounded-lg border border-white/[0.1] bg-[#0E0F12] px-3 py-2.5 text-sm text-[#F2F3F5] focus:border-[#E8A33D] focus:outline-none";
+
+export function RvcVoiceConverter({ personalToken }: Props) {
+  const [capabilities, setCapabilities] = useState<RvcCapabilities | null>(null);
+  const [models, setModels] = useState<RvcModel[]>([]);
+  const [modelId, setModelId] = useState("");
+  const [source, setSource] = useState<File | null>(null);
+  const [pitch, setPitch] = useState(0);
+  const [indexRate, setIndexRate] = useState(0.75);
+  const [f0Method, setF0Method] = useState<"rmvpe" | "harvest" | "crepe">("rmvpe");
+  const [consent, setConsent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [audioUrl, setAudioUrl] = useState("");
+  const auth = useMemo(() => ({ getPersonalToken: () => personalToken }), [personalToken]);
+
+  const refresh = async () => {
+    if (!personalToken) return;
+    setLoading(true);
+    setError("");
+    try {
+      const status = await getRvcCapabilities(auth);
+      setCapabilities(status);
+      if (status.providerConfigured) {
+        const available = await getRvcModels(auth);
+        setModels(available);
+        setModelId(current => available.some(model => model.id === current) ? current : available[0]?.id || "");
+      } else {
+        setModels([]);
+        setModelId("");
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "بررسی موتور RVC ناموفق بود.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { void refresh(); }, [auth, personalToken]);
+  useEffect(() => () => { if (audioUrl) URL.revokeObjectURL(audioUrl); }, [audioUrl]);
+
+  const handleConvert = async () => {
+    if (!source) return setError("ابتدا فایل آواز راهنما را انتخاب کن.");
+    if (!modelId) return setError("یک مدل آماده RVC انتخاب کن.");
+    if (!consent) return setError("تأیید مجوز استفاده از هر دو صدای مبدأ و مقصد الزامی است.");
+    setBusy(true);
+    setError("");
+    try {
+      const wav = await convertRvcVoice(auth, { audio: source, modelId, pitch, indexRate, f0Method });
+      const nextUrl = URL.createObjectURL(wav);
+      setAudioUrl(old => { if (old) URL.revokeObjectURL(old); return nextUrl; });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "تبدیل صدای آواز ناموفق بود.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return <section className={panel} dir="rtl">
+    <div className="flex items-center gap-2 text-[#E8A33D]">
+      <AudioLines size={20}/>
+      <h2 className="font-semibold text-[#F2F3F5]">تبدیل صدای آواز با RVC</h2>
+    </div>
+    <p className="text-xs leading-6 text-[#A4AAB6]">یک فایل آواز واقعی یا اجرای راهنما بده و مدل صدای مجاز را انتخاب کن. RVC صدای خواننده را تبدیل می‌کند؛ از متن خالی، آواز یا ملودی تولید نمی‌کند و سازبندی هم نمی‌سازد.</p>
+    <div className="rounded-lg border border-white/10 bg-[#0E0F12] p-3 text-xs leading-6">
+      <div className="flex items-center justify-between gap-2">
+        <strong className="text-[#D8DCE4]">وضعیت موتور RVC</strong>
+        <span className={capabilities?.providerConfigured ? "text-[#34B87E]" : "text-[#E8A33D]"}>
+          {loading ? "در حال بررسی" : capabilities?.providerConfigured ? "سرویس متصل" : "هنوز متصل نیست"}
+        </span>
+      </div>
+      <p className="text-[#A4AAB6]">{capabilities?.message || "برای بررسی وضعیت، کلید دسترسی خصوصی لازم است."}</p>
+      <button type="button" onClick={() => void refresh()} disabled={loading || !personalToken} className="mt-2 inline-flex items-center gap-1 text-[#E8A33D] disabled:opacity-40">
+        <RefreshCw size={13}/> بررسی دوباره
+      </button>
+    </div>
+    <label className="block space-y-1.5">
+      <span className="text-xs text-[#A4AAB6]">فایل آواز مبدأ (حداکثر ۳۰ مگابایت)</span>
+      <input type="file" accept="audio/wav,audio/mpeg,audio/mp4,audio/ogg,audio/flac,.m4a" onChange={event => { setSource(event.target.files?.[0] || null); setAudioUrl(old => { if (old) URL.revokeObjectURL(old); return ""; }); }} className="block w-full text-xs text-[#A4AAB6] file:ml-3 file:rounded-lg file:border-0 file:bg-[#292D36] file:px-3 file:py-2 file:text-[#F2F3F5]"/>
+      {source && <span className="text-[11px] text-[#D8DCE4]">{source.name} · {(source.size / 1024 / 1024).toFixed(2)} MB</span>}
+    </label>
+    <label className="block space-y-1.5">
+      <span className="text-xs text-[#A4AAB6]">مدل صدای مقصد</span>
+      <select value={modelId} onChange={event => setModelId(event.target.value)} disabled={!models.length} className={field}>
+        <option value="">{models.length ? "انتخاب مدل" : "مدل آماده‌ای از سرویس دریافت نشد"}</option>
+        {models.map(model => <option key={model.id} value={model.id}>{model.name} · {model.language}</option>)}
+      </select>
+    </label>
+    <div className="grid grid-cols-2 gap-3">
+      <label className="space-y-1.5 text-xs text-[#A4AAB6]">تغییر گام (نیم‌پرده)
+        <input type="number" min={-12} max={12} step={1} value={pitch} onChange={event => setPitch(Math.max(-12, Math.min(12, Number(event.target.value) || 0)))} className={field}/>
+      </label>
+      <label className="space-y-1.5 text-xs text-[#A4AAB6]">روش تشخیص زیر و بمی
+        <select value={f0Method} onChange={event => setF0Method(event.target.value as typeof f0Method)} className={field}>
+          <option value="rmvpe">RMVPE (پیشنهادی)</option><option value="harvest">Harvest</option><option value="crepe">CREPE</option>
+        </select>
+      </label>
+    </div>
+    <label className="block space-y-1.5 text-xs text-[#A4AAB6]">شدت استفاده از شاخص مدل: {indexRate.toFixed(2)}
+      <input type="range" min="0" max="1" step="0.05" value={indexRate} onChange={event => setIndexRate(Number(event.target.value))} className="w-full accent-[#E8A33D]"/>
+    </label>
+    <label className="flex items-start gap-2 text-xs leading-6 text-[#D8DCE4]">
+      <input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} className="mt-1 accent-[#E8A33D]"/>
+      <span>تأیید می‌کنم اجازه استفاده از فایل صدای مبدأ و مدل صدای مقصد را دارم و استفاده از آن‌ها ناقض رضایت یا حقوق صاحب صدا نیست.</span>
+    </label>
+    <button type="button" onClick={handleConvert} disabled={busy || loading || !capabilities?.providerConfigured || !source || !modelId || !consent} className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#E8A33D] px-4 py-3 text-sm font-semibold text-[#0E0F12] disabled:opacity-40">
+      {busy ? <Loader2 className="animate-spin" size={17}/> : <Wand2 size={17}/>} تبدیل صدای آواز
+    </button>
+    {busy && <p className="text-xs text-[#A4AAB6]">پردازش RVC روی سرویس GPU در حال انجام است؛ این مرحله ممکن است چند دقیقه طول بکشد.</p>}
+    {audioUrl && <div className="space-y-3 rounded-lg border border-[#34B87E]/30 bg-[#0E0F12] p-3">
+      <audio controls src={audioUrl} className="w-full"/>
+      <a href={audioUrl} download="rayan-rvc-vocal.wav" className="flex items-center justify-center gap-2 rounded-lg border border-[#34B87E]/40 px-4 py-3 text-sm text-[#34B87E]"><Download size={16}/> دریافت وکال تبدیل‌شده WAV</a>
+    </div>}
+    {error && <div role="alert" className="rounded-lg border border-[#E05252]/40 bg-[#E05252]/10 p-3 text-xs leading-6 text-[#F4A6A6]">{error}</div>}
+    <div className="flex items-start gap-2 text-[11px] leading-5 text-[#A4AAB6]"><ShieldCheck size={14} className="mt-0.5 shrink-0"/>فایل صوتی از مسیر خصوصی Worker عبور می‌کند؛ کلید سرویس GPU در مرورگر قرار نمی‌گیرد. تا زمان اتصال سرویس GPU، دکمه تبدیل غیرفعال می‌ماند.</div>
+  </section>;
+}
