@@ -1,0 +1,194 @@
+import os
+import re
+import secrets
+import shutil
+import tempfile
+import threading
+import uuid
+from pathlib import Path
+from typing import Optional
+
+import gradio as gr
+import spaces
+import soundfile as sf
+from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi.responses import FileResponse
+from huggingface_hub import snapshot_download
+from infer_rvc_python import BaseLoader
+
+API_TOKEN = os.environ.get("RVC_API_TOKEN", "").strip()
+MODEL_REPO = os.environ.get("RVC_MODEL_REPO", "").strip()
+HF_TOKEN = os.environ.get("HF_TOKEN", "").strip()
+MODEL_ROOT = Path("/tmp/rayan-rvc-models")
+MAX_INPUT = 30 * 1024 * 1024
+MAX_OUTPUT = 80 * 1024 * 1024
+MODEL_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$")
+F0_MAP = {"rmvpe": "rmvpe+", "harvest": "harvest", "crepe": "crepe"}
+_LOCK = threading.Lock()
+_MODELS = {}
+_LOADER = None
+
+
+def _load_catalog():
+    global _MODELS
+    if not MODEL_REPO:
+        _MODELS = {}
+        return
+    MODEL_ROOT.mkdir(parents=True, exist_ok=True)
+    snapshot_download(
+        repo_id=MODEL_REPO,
+        repo_type="model",
+        token=HF_TOKEN or None,
+        local_dir=str(MODEL_ROOT),
+        allow_patterns=["*.pth", "*.index"],
+    )
+    found = {}
+    for model_path in MODEL_ROOT.rglob("*.pth"):
+        if not model_path.is_file() or model_path.stat().st_size < 1024 * 1024:
+            continue
+        model_id = model_path.stem
+        if not MODEL_ID_RE.fullmatch(model_id):
+            continue
+        index_path = model_path.with_suffix(".index")
+        found[model_id] = {
+            "id": model_id,
+            "name": model_id.replace("_", " "),
+            "language": "fa",
+            "model": model_path,
+            "index": index_path if index_path.is_file() else None,
+        }
+    _MODELS = found
+
+
+def _authorized(authorization: Optional[str]):
+    if len(API_TOKEN) < 32:
+        raise HTTPException(503, "RVC_API_TOKEN is not configured.")
+    supplied = authorization or ""
+    expected = "Bearer " + API_TOKEN
+    if not secrets.compare_digest(supplied.encode(), expected.encode()):
+        raise HTTPException(401, "Unauthorized")
+
+
+def _loader():
+    global _LOADER
+    if _LOADER is None:
+        _LOADER = BaseLoader(only_cpu=False, hubert_path=None, rmvpe_path=None)
+    return _LOADER
+
+
+@spaces.GPU(duration=180)
+def _run_conversion(source_path: str, output_path: str, model_id: str, pitch: int, index_rate: float, f0_method: str):
+    model = _MODELS.get(model_id)
+    if not model:
+        raise ValueError("Selected RVC model is not present in the private model catalog.")
+    engine = _loader()
+    tag = "rayan_" + uuid.uuid4().hex
+    engine.apply_conf(
+        tag=tag,
+        file_model=str(model["model"]),
+        pitch_algo=F0_MAP[f0_method],
+        pitch_lvl=pitch,
+        file_index=str(model["index"]) if model["index"] else "",
+        index_influence=index_rate,
+        respiration_median_filtering=3,
+        envelope_ratio=0.25,
+        consonant_breath_protection=0.33,
+    )
+    result, sample_rate = engine.generate_from_cache(audio_data=source_path, tag=tag)
+    sf.write(output_path, result, sample_rate, format="WAV", subtype="PCM_16")
+    return output_path
+
+
+api = FastAPI(title="Rayan private RVC GPU provider", docs_url=None, redoc_url=None)
+
+
+@api.on_event("startup")
+def startup():
+    _load_catalog()
+
+
+@api.get("/health")
+def health():
+    return {"service": "rayan-rvc-gpu", "status": "ok", "modelCount": len(_MODELS)}
+
+
+@api.get("/v1/rvc/models")
+def models(authorization: Optional[str] = Header(default=None)):
+    _authorized(authorization)
+    return {"models": [
+        {"id": item["id"], "name": item["name"], "language": item["language"],
+         "status": "ready", "task": "voice_conversion"}
+        for item in _MODELS.values()
+    ]}
+
+
+@api.post("/v1/rvc/convert")
+def convert(
+    audio: UploadFile = File(...),
+    modelId: str = Form(...),
+    pitch: int = Form(0),
+    indexRate: float = Form(0.75),
+    f0Method: str = Form("rmvpe"),
+    authorization: Optional[str] = Header(default=None),
+):
+    _authorized(authorization)
+    if not MODEL_ID_RE.fullmatch(modelId) or modelId not in _MODELS:
+        raise HTTPException(400, "Unknown model id.")
+    if pitch < -12 or pitch > 12:
+        raise HTTPException(400, "Pitch is outside the allowed range.")
+    if not 0 <= indexRate <= 1:
+        raise HTTPException(400, "Index rate is outside the allowed range.")
+    if f0Method not in F0_MAP:
+        raise HTTPException(400, "Unsupported F0 method.")
+    content = audio.file.read(MAX_INPUT + 1)
+    if not content or len(content) > MAX_INPUT:
+        raise HTTPException(413, "Audio must be non-empty and at most 30 MiB.")
+    with tempfile.TemporaryDirectory(prefix="rayan-rvc-") as workdir:
+        suffix = Path(audio.filename or "source.wav").suffix.lower()
+        if suffix not in {".wav", ".mp3", ".m4a", ".ogg", ".flac"}:
+            suffix = ".wav"
+        source_path = str(Path(workdir) / ("source" + suffix))
+        output_path = str(Path(workdir) / "converted.wav")
+        with open(source_path, "wb") as target:
+            target.write(content)
+        try:
+            sf.info(source_path)
+        except Exception as exc:
+            raise HTTPException(415, "Audio file could not be decoded.") from exc
+        try:
+            with _LOCK:
+                _run_conversion(source_path, output_path, modelId, pitch, indexRate, f0Method)
+            if not os.path.isfile(output_path) or os.path.getsize(output_path) < 44:
+                raise RuntimeError("RVC returned an empty audio file.")
+            if os.path.getsize(output_path) > MAX_OUTPUT:
+                raise HTTPException(413, "Converted WAV exceeds the output limit.")
+            sf.info(output_path)
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(500, "RVC inference failed: " + str(exc)[:240]) from exc
+        # The response is streamed before TemporaryDirectory cleanup; Starlette opens the file lazily.
+        # Copy to a response-owned path and remove it after response completion.
+        response_path = str(Path(tempfile.gettempdir()) / ("rayan-rvc-" + uuid.uuid4().hex + ".wav"))
+        shutil.copyfile(output_path, response_path)
+    return FileResponse(
+        response_path,
+        media_type="audio/wav",
+        filename="rayan-rvc-vocal.wav",
+        background=None,
+        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+with gr.Blocks() as demo:
+    gr.Markdown("# Rayan RVC GPU provider")
+    gr.Markdown("Private inference service. API access requires the configured bearer token. No source audio is intentionally retained.")
+    status = gr.JSON({"modelCount": len(_MODELS), "api": "/v1/rvc/models"})
+    demo.load(lambda: {"modelCount": len(_MODELS), "api": "/v1/rvc/models"}, outputs=status)
+
+app = gr.mount_gradio_app(api, demo, path="/")
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=7860)
