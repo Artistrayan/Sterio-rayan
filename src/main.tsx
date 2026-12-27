@@ -29,7 +29,7 @@ async function initializeAndroidLiveUpdates(): Promise<void> {
       bundleId?: string;
       minNativeVersionCode?: number;
     };
-    if (!/^[a-f0-9]{64}$/.test(latest.bundleId || '')) return;
+    if (typeof latest.bundleId !== 'string' || !/^[a-f0-9]{64}$/.test(latest.bundleId)) return;
 
     const nativeVersion = await LiveUpdate.getVersionCode();
     const installedVersionCode = Number.parseInt(nativeVersion.versionCode, 10);
