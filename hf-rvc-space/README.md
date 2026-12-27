@@ -12,36 +12,32 @@ pinned: false
 
 # Rayan RVC GPU provider
 
-Private Hugging Face ZeroGPU Space implementing the provider contract used by the Rayan Stereo Cloudflare Worker.
+Private inference API for Rayan Stereo. This Space performs voice conversion only; it does not train a voice model or generate singing from text.
 
 ## Required Space secrets
 
-- `HF_TOKEN`: Hugging Face read token with access to this private Space and the private model repository.
-- `RVC_MODEL_REPO`: private Hugging Face model repository containing the user's authorized `.pth` checkpoint and optional matching `.index` file.
+- HF_TOKEN: read token with access to this Space and the private model repository.
+- RVC_MODEL_REPO: private model repository containing authorized trained RVC .pth weights.
 
-The private Space requires `Authorization: Bearer <HF_TOKEN>`. The app checks the same token again before returning the model catalog or accepting audio.
+The private API requires Authorization: Bearer <HF_TOKEN>. Never put this token in frontend code or public files.
 
 ## Hardware
 
-Select **ZeroGPU** in Space Settings. Do not select paid GPU hardware or enable credits.
+Use Hugging Face ZeroGPU only. Do not enable paid hardware, credits, or billing. A successful /health response proves Space liveness only; it does not prove CUDA availability. Use the authenticated /v1/rvc/gpu-check endpoint for a real probe.
 
 ## API
 
-- `GET /health`
-- `GET /v1/rvc/models` with `Authorization: Bearer <HF_TOKEN>`
-- `POST /v1/rvc/convert` multipart fields: `audio`, `modelId`, `pitch`, `indexRate`, `f0Method`; same bearer token.
+- GET /health — liveness and model-catalog state.
+- GET /v1/rvc/gpu-check — authenticated CUDA/ZeroGPU probe.
+- GET /v1/rvc/models — authenticated catalog of actual .pth checkpoints.
+- POST /v1/rvc/convert — authenticated audio conversion; multipart fields: audio, modelId, pitch, indexRate, f0Method.
 
-The catalog only exposes checkpoints discovered in the configured private model repository. Each checkpoint must be a legitimately trained RVC voice model; an audio recording alone is not a checkpoint.
+A checkpoint must be a legitimately trained RVC model. An audio recording is not a checkpoint. Only use voice models with documented permission and compatible licenses.
 
-## Cloudflare Worker secrets
+## Privacy
 
-- `RVC_GPU_URL=https://<your-space-subdomain>.hf.space`
-- `RVC_GPU_SERVICE_TOKEN=<same HF_TOKEN>`
+Audio is processed in temporary directories. Do not add persistent audio storage or request-body logging. The inference function is serialized to avoid sharing mutable model state across concurrent requests. ZeroGPU has a limited free quota and is not an always-on production GPU.
 
-Never put this token in frontend code, GitHub source files, or chat messages.
+## Current readiness
 
-## Privacy and limitations
-
-Input and output files are processed in temporary directories. Do not add persistent storage or request logging of audio. The inference function is serialized to avoid sharing mutable RVC model state across concurrent requests. ZeroGPU has a daily free quota and is not an always-on production GPU.
-
-Only use voice checkpoints for which the voice owner has given permission and whose license permits the intended use.
+The model repository must contain a real trained .pth checkpoint before conversion can work. A zero-model catalog is a valid liveness state but is not inference readiness.
