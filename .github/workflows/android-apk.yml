@@ -1,4 +1,5 @@
 name: Build Android APK
+# Manual dispatch is supported for a fresh signed Android release build.
 
 on:
   push:
