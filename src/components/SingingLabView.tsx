@@ -7,6 +7,7 @@ import { normalizePersianText, splitPersianWords } from '../lib/persianText';
 import { parseSyllableSequence } from '../lib/syllableAlignment';
 import { phonemizePersianLyricsLocal } from '../lib/persianPhonemizer';
 import { PersianPairCapture } from './PersianPairCapture';
+import { RvcVoiceConverter } from './RvcVoiceConverter';
 
 interface Props {
   activeTakeId: string | null;
@@ -240,6 +241,8 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
     </header>
 
     <PersianPairCapture />
+
+    <RvcVoiceConverter personalToken={personalToken} />
 
     <section className={panel}>
       <div className="flex items-center gap-2"><FileAudio className="text-[#E8A33D]" size={19}/><h2 className="font-semibold">۱. نمونه صدای صاحب پروفایل</h2></div>
