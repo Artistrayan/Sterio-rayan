@@ -86,15 +86,13 @@ export function RvcVoiceConverter({ personalToken }: Props) {
       <AudioLines size={20}/>
       <h2 className="font-semibold text-[#F2F3F5]">تبدیل صدای آواز با RVC</h2>
     </div>
-    <p className="text-xs leading-6 text-[#A4AAB6]">یک فایل آواز واقعی یا اجرای راهنما بده و مدل صدای مجاز را انتخاب کن. RVC صدای خواننده را تبدیل می‌کند؛ از متن خالی، آواز یا ملودی تولید نمی‌کند و سازبندی هم نمی‌سازد.</p>
     <div className="rounded-lg border border-white/10 bg-[#0E0F12] p-3 text-xs leading-6">
       <div className="flex items-center justify-between gap-2">
         <strong className="text-[#D8DCE4]">وضعیت موتور RVC</strong>
         <span className={capabilities?.providerConfigured ? "text-[#34B87E]" : "text-[#E8A33D]"}>
-          {loading ? "در حال بررسی" : capabilities?.providerConfigured ? "سرویس متصل" : "هنوز متصل نیست"}
+          {loading ? "در حال بررسی" : capabilities?.providerConfigured ? (models.length ? "مدل در دسترس" : "مدل آماده موجود نیست") : "متصل نیست"}
         </span>
       </div>
-      <p className="text-[#A4AAB6]">{capabilities?.message || "برای بررسی وضعیت، کلید دسترسی خصوصی لازم است."}</p>
       <div className="mt-2 flex flex-wrap items-center gap-3">
         <button type="button" onClick={() => void refresh()} disabled={loading || !personalToken} className="inline-flex items-center gap-1 text-[#E8A33D] disabled:opacity-40">
           <RefreshCw size={13}/> بررسی دوباره
@@ -141,12 +139,10 @@ export function RvcVoiceConverter({ personalToken }: Props) {
     <button type="button" onClick={handleConvert} disabled={busy || loading || !capabilities?.providerConfigured || !source || !modelId || !consent} className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#E8A33D] px-4 py-3 text-sm font-semibold text-[#0E0F12] disabled:opacity-40">
       {busy ? <Loader2 className="animate-spin" size={17}/> : <Wand2 size={17}/>} تبدیل صدای آواز
     </button>
-    {busy && <p className="text-xs text-[#A4AAB6]">پردازش RVC روی سرویس GPU در حال انجام است؛ این مرحله ممکن است چند دقیقه طول بکشد.</p>}
     {audioUrl && <div className="space-y-3 rounded-lg border border-[#34B87E]/30 bg-[#0E0F12] p-3">
       <audio controls src={audioUrl} className="w-full"/>
       <a href={audioUrl} download="rayan-rvc-vocal.wav" className="flex items-center justify-center gap-2 rounded-lg border border-[#34B87E]/40 px-4 py-3 text-sm text-[#34B87E]"><Download size={16}/> دریافت وکال تبدیل‌شده WAV</a>
     </div>}
     {error && <div role="alert" className="rounded-lg border border-[#E05252]/40 bg-[#E05252]/10 p-3 text-xs leading-6 text-[#F4A6A6]">{error}</div>}
-    <div className="flex items-start gap-2 text-[11px] leading-5 text-[#A4AAB6]"><ShieldCheck size={14} className="mt-0.5 shrink-0"/>فایل صوتی از مسیر خصوصی Worker عبور می‌کند؛ کلید سرویس GPU در مرورگر قرار نمی‌گیرد. تا زمان اتصال سرویس GPU، دکمه تبدیل غیرفعال می‌ماند.</div>
   </section>;
 }
