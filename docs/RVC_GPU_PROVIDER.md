@@ -7,8 +7,8 @@ Last checked: 2026-12-27.
 - Cloudflare Worker rayan-stereo-ai is deployed; Cloudflare reports version 21 serving 100% of traffic.
 - The private Hugging Face Space health endpoint returned status=ok and modelCount=0 in the latest GitHub Actions health run.
 - The private model repository contains zero .pth checkpoints, zero .index files, and no training audio assets.
-- The GPU/CUDA endpoint exists in the Space source, but a real ZeroGPU/CUDA probe has not yet been run. A healthy Space HTTP endpoint does not prove that CUDA is available.
-- Therefore voice conversion is not ready. The remaining hard blocker is a trained, authorized voice checkpoint; GPU readiness must also be explicitly probed before an inference test.
+- A real ZeroGPU/CUDA probe succeeded on 2026-12-27: ZeroGPU=true, CUDA=true, NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb. This proves GPU allocation works; it does not prove model inference or conversion works.
+- The private Space and Worker now use the same HF_TOKEN, and authenticated model-catalog access has been verified. Voice conversion is still not ready because there is no trained, authorized voice checkpoint or training dataset.
 
 ## Architecture
 
