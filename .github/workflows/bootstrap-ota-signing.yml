@@ -1,0 +1,82 @@
+name: Bootstrap signed Android OTA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rayan-stereo-ota-signing-bootstrap
+  cancel-in-progress: false
+
+jobs:
+  bootstrap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Require Cloudflare deployment credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Missing CLOUDFLARE_API_TOKEN repository secret"; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Missing CLOUDFLARE_ACCOUNT_ID repository secret"; exit 1; }
+
+      - name: Generate an RSA-2048 signing pair
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$RUNNER_TEMP/rayan-ota-private.pem"
+          openssl pkey -in "$RUNNER_TEMP/rayan-ota-private.pem" -pubout -out "$RUNNER_TEMP/rayan-ota-public.pem"
+          test -s "$RUNNER_TEMP/rayan-ota-private.pem"
+          test -s "$RUNNER_TEMP/rayan-ota-public.pem"
+
+      - name: Store private signing key in Cloudflare Worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4 secret put LIVE_UPDATE_PRIVATE_KEY --config cloudflare/wrangler.toml < "$RUNNER_TEMP/rayan-ota-private.pem"
+
+      - name: Pin public verification key in Capacitor config
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import {readFile, writeFile} from 'node:fs/promises';
+          const path = 'capacitor.config.json';
+          const config = JSON.parse(await readFile(path, 'utf8'));
+          const publicKey = await readFile(process.env.RUNNER_TEMP + '/rayan-ota-public.pem', 'utf8');
+          config.plugins ??= {};
+          config.plugins.LiveUpdate ??= {};
+          config.plugins.LiveUpdate.publicKey = publicKey.trim();
+          await writeFile(path, JSON.stringify(config, null, 2) + '\n');
+          NODE
+
+      - name: Commit public key without exposing private key
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add capacitor.config.json
+          if git diff --cached --quiet; then
+            echo "Public key is already up to date."
+          else
+            git commit -m "Configure Android OTA public verification key"
+            git push origin HEAD:main
+          fi
+
+      - name: Remove temporary private key
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/rayan-ota-private.pem" "$RUNNER_TEMP/rayan-ota-public.pem"
