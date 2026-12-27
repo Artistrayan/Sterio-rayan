@@ -1,9 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {webcrypto} from 'node:crypto';
 import {handleLiveUpdateRequest} from './live-update.js';
 
-globalThis.crypto = webcrypto;
 
 const assets = new Map();
 let privatePem = '';
