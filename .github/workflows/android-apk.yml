@@ -9,6 +9,7 @@ on:
       - 'native/**'
       - 'capacitor.config.*'
       - 'package.json'
+      # Rebuild the bootstrap binary when the native OTA runtime or rollback contract changes.
       - 'bun.lock'
       - 'vite.config.ts'
       - 'capacitor.config.ts'
