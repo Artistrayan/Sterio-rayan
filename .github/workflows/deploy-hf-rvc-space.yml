@@ -44,11 +44,53 @@ jobs:
           token = os.environ["HF_TOKEN"]
           repo_id = os.environ["HF_SPACE_REPO"]
           api = HfApi(token=token)
+          api.add_space_secret(
+              repo_id=repo_id,
+              key="HF_TOKEN",
+              value=token,
+              description="Server-side token for private RVC API and model repository access",
+          )
+          api.add_space_variable(
+              repo_id=repo_id,
+              key="RVC_MODEL_REPO",
+              value="Artistrayan/rayan-stereo-voice",
+              description="Private repository containing authorized trained RVC checkpoints",
+          )
           api.upload_folder(
               folder_path="hf-rvc-space",
               repo_id=repo_id,
               repo_type="space",
               commit_message="Deploy Rayan private RVC GPU provider",
           )
-          print(f"Provider source uploaded to {repo_id}.")
+          print(f"Provider source and encrypted runtime configuration updated for {repo_id}.")
+          PY
+      - name: Verify Space restart and authenticated API
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import time
+          import urllib.request
+          token = os.environ["HF_TOKEN"]
+          base = "https://artistrayan-rayan-stereo-rvc.hf.space"
+          headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
+          last_error = "Space is still starting"
+          for attempt in range(30):
+              try:
+                  health_request = urllib.request.Request(base + "/health", headers=headers)
+                  with urllib.request.urlopen(health_request, timeout=20) as response:
+                      health = json.load(response)
+                  models_request = urllib.request.Request(base + "/v1/rvc/models", headers=headers)
+                  with urllib.request.urlopen(models_request, timeout=20) as response:
+                      models = json.load(response)
+                  if health.get("status") != "ok" or not health.get("catalogReady") or not isinstance(models.get("models"), list):
+                      raise RuntimeError("Space health or authenticated model catalog is not ready")
+                  print(f"Private Space authenticated API verified; trained model count: {len(models['models'])}.")
+                  break
+              except Exception as error:
+                  last_error = type(error).__name__
+                  if attempt == 29:
+                      raise SystemExit(f"Private RVC Space did not become ready: {last_error}")
+                  time.sleep(10)
+          PY
           PY
