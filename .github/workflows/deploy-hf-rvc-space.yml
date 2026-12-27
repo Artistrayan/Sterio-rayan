@@ -20,28 +20,29 @@ jobs:
     runs-on: ubuntu-latest
     env:
       HF_TOKEN: ${{ secrets.HF_TOKEN }}
-      HF_SPACE_REPO: ${{ vars.HF_SPACE_REPO }}
+      HF_SPACE_REPO: Artistrayan/rayan-stereo-rvc
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Require Hugging Face deployment credentials
+        run: |
+          if [ -z "$HF_TOKEN" ] || [ "${#HF_TOKEN}" -lt 32 ]; then
+            echo "::error::Missing or invalid HF_TOKEN repository secret."
+            exit 1
+          fi
       - name: Setup Python
-        if: env.HF_TOKEN != '' && env.HF_SPACE_REPO != ''
         uses: actions/setup-python@v5
         with:
           python-version: "3.10"
       - name: Install Hugging Face Hub client
-        if: env.HF_TOKEN != '' && env.HF_SPACE_REPO != ''
         run: python -m pip install --upgrade huggingface_hub
       - name: Publish provider files to the private Space
-        if: env.HF_TOKEN != '' && env.HF_SPACE_REPO != ''
         run: |
           python - <<'PY'
           import os
           from huggingface_hub import HfApi
           token = os.environ["HF_TOKEN"]
           repo_id = os.environ["HF_SPACE_REPO"]
-          if "/" not in repo_id or len(token) < 32:
-              raise SystemExit("HF_SPACE_REPO or HF_TOKEN is invalid")
           api = HfApi(token=token)
           api.upload_folder(
               folder_path="hf-rvc-space",
@@ -49,8 +50,5 @@ jobs:
               repo_type="space",
               commit_message="Deploy Rayan private RVC GPU provider",
           )
-          print("Provider source uploaded to the configured private Space.")
+          print(f"Provider source uploaded to {repo_id}.")
           PY
-      - name: Explain skipped deployment
-        if: env.HF_TOKEN == '' || env.HF_SPACE_REPO == ''
-        run: echo "Deployment skipped. Add repository secret HF_TOKEN and repository variable HF_SPACE_REPO after creating the private ZeroGPU Space."
