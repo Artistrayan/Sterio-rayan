@@ -222,12 +222,20 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
     finally { setJobBusy(false); }
   };
 
-  if (!personalToken) return <section className={panel} dir="rtl">
-    <div className="flex items-center gap-2 text-[#E8A33D]"><ShieldCheck size={20}/><h1 className="font-semibold">دسترسی خصوصی آزمایشگاه آواز</h1></div>
-    <p className="text-sm leading-6 text-[#A4AAB6]">کلید خصوصی‌ای را که در زمان راه‌اندازی دریافت می‌کنی وارد کن. این کلید فقط تا پایان نشست فعلی مرورگر نگهداری می‌شود و در GitHub یا کد برنامه ذخیره نمی‌شود.</p>
-    <input type="password" autoComplete="off" value={tokenDraft} onChange={e=>setTokenDraft(e.target.value)} placeholder="کلید دسترسی شخصی" className={field} dir="ltr"/>
-    <button onClick={()=>{const value=tokenDraft.trim();if(value.length<32){setError('کلید دسترسی باید معتبر باشد.');return;}sessionStorage.setItem('rayan_singing_personal_token_v1',value);setPersonalToken(value);setError('');}} className="w-full rounded-lg bg-[#E8A33D] px-4 py-3 text-sm font-semibold text-[#0E0F12]">ذخیره کلید برای این نشست</button>
-  </section>;
+  if (!personalToken) return <div className="space-y-5" dir="rtl">
+    <header className="space-y-2">
+      <div className="flex items-center gap-2 text-[#E8A33D]"><Music2 size={22}/><h1 className="text-lg font-bold text-[#F2F3F5]">آزمایشگاه ضبط صدای فارسی</h1></div>
+      <p className="text-sm leading-6 text-[#A4AAB6]">ضبط و ذخیره WAV روی گوشی مستقل از اتصال موتور ابری است. ابتدا نمونه‌های گفتار و آواز را ضبط و روی دستگاه ذخیره کن؛ هیچ فایلی در این مرحله آپلود نمی‌شود.</p>
+    </header>
+    <PersianPairCapture />
+    <section className={panel}>
+      <div className="flex items-center gap-2 text-[#E8A33D]"><ShieldCheck size={20}/><h2 className="font-semibold text-[#F2F3F5]">اتصال قابلیت‌های ابری (اختیاری برای ضبط)</h2></div>
+      <p className="text-sm leading-6 text-[#A4AAB6]">برای بررسی وضعیت سرویس‌های خصوصی و قابلیت‌های پردازش ابری، کلید دسترسی شخصی لازم است. این کلید فقط تا پایان نشست فعلی مرورگر نگهداری می‌شود و در GitHub یا کد برنامه ذخیره نمی‌شود. می‌توانی فعلاً ضبط را بدون آن انجام بدهی.</p>
+      <input type="password" autoComplete="off" value={tokenDraft} onChange={e=>setTokenDraft(e.target.value)} placeholder="کلید دسترسی شخصی" className={field} dir="ltr"/>
+      <button onClick={()=>{const value=tokenDraft.trim();if(value.length<32){setError('کلید دسترسی باید معتبر باشد.');return;}sessionStorage.setItem('rayan_singing_personal_token_v1',value);setPersonalToken(value);setError('');}} className="w-full rounded-lg bg-[#E8A33D] px-4 py-3 text-sm font-semibold text-[#0E0F12]">اتصال قابلیت‌های ابری</button>
+      {error && <p role="alert" className="text-xs text-[#F4A6A6]">{error}</p>}
+    </section>
+  </div>;
 
   return <div className="space-y-5" dir="rtl">
     <header className="space-y-2">
