@@ -225,12 +225,10 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
   if (!personalToken) return <div className="space-y-5" dir="rtl">
     <header className="space-y-2">
       <div className="flex items-center gap-2 text-[#E8A33D]"><Music2 size={22}/><h1 className="text-lg font-bold text-[#F2F3F5]">آزمایشگاه ضبط صدای فارسی</h1></div>
-      <p className="text-sm leading-6 text-[#A4AAB6]">ضبط و ذخیره WAV روی گوشی مستقل از اتصال موتور ابری است. ابتدا نمونه‌های گفتار و آواز را ضبط و روی دستگاه ذخیره کن؛ هیچ فایلی در این مرحله آپلود نمی‌شود.</p>
     </header>
     <PersianPairCapture />
     <section className={panel}>
       <div className="flex items-center gap-2 text-[#E8A33D]"><ShieldCheck size={20}/><h2 className="font-semibold text-[#F2F3F5]">اتصال قابلیت‌های ابری (اختیاری برای ضبط)</h2></div>
-      <p className="text-sm leading-6 text-[#A4AAB6]">برای بررسی وضعیت سرویس‌های خصوصی و قابلیت‌های پردازش ابری، کلید دسترسی شخصی لازم است. کلید پس از یک‌بار ثبت، روی همین دستگاه در حافظه محلی مرورگر نگهداری می‌شود تا در دفعات بعد نیاز به کپی‌کردن دوباره نباشد؛ در GitHub یا کد برنامه ذخیره نمی‌شود. روی دستگاه مشترک از این گزینه استفاده نکن. می‌توانی فعلاً ضبط را بدون آن انجام بدهی.</p>
       <input type="password" autoComplete="off" value={tokenDraft} onChange={e=>setTokenDraft(e.target.value)} placeholder="کلید دسترسی شخصی" className={field} dir="ltr"/>
       <button onClick={()=>{const value=tokenDraft.trim();if(value.length<32){setError('کلید دسترسی باید معتبر باشد.');return;}localStorage.setItem('rayan_singing_personal_token_v1',value);sessionStorage.removeItem('rayan_singing_personal_token_v1');setPersonalToken(value);setError('');}} className="w-full rounded-lg bg-[#E8A33D] px-4 py-3 text-sm font-semibold text-[#0E0F12]">اتصال قابلیت‌های ابری</button>
       {error && <p role="alert" className="text-xs text-[#F4A6A6]">{error}</p>}
@@ -240,7 +238,6 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
   return <div className="space-y-5" dir="rtl">
     <header className="space-y-2">
       <div className="flex items-center gap-2 text-[#E8A33D]"><Music2 size={22}/><h1 className="text-lg font-bold text-[#F2F3F5]">آزمایشگاه آواز با صدای خودم</h1></div>
-      <p className="text-sm text-[#A4AAB6]">دسترسی: خصوصی · خروجی این مسیر فقط صدای خواننده است؛ بدون ساز و موسیقی.</p>
       <div className="rounded-lg border border-white/10 bg-[#0E0F12] p-3 text-xs leading-6">
         <div className="flex items-center justify-between gap-2"><span className="font-semibold text-[#D8DCE4]">وضعیت زیرساخت آواز</span><span className={capabilities?.inferenceReady ? 'text-[#34B87E]' : 'text-[#E8A33D]'}>{capabilitiesBusy ? 'در حال بررسی' : capabilities?.inferenceReady ? 'آماده' : 'در حال آماده‌سازی'}</span></div>
         <p className="text-[#A4AAB6]">{capabilities?.message || 'وضعیت سرویس بررسی نشده است.'}</p>
@@ -254,7 +251,6 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
 
     <section className={panel}>
       <div className="flex items-center gap-2"><FileAudio className="text-[#E8A33D]" size={19}/><h2 className="font-semibold">۱. نمونه صدای صاحب پروفایل</h2></div>
-      <p className="text-xs leading-6 text-[#A4AAB6]">یک نمونه گفتار واضح و بدون موسیقی انتخاب کن؛ یا از برداشت ضبط‌شده در همین دستگاه استفاده کن. فایل حداکثر ۱۵ مگابایت باشد.</p>
       <input type="file" accept="audio/*" onChange={e => { const file=e.target.files?.[0]; if(file){setSample(file);setSampleName(file.name);setEnrollment(null);} }} className="block w-full text-xs text-[#A4AAB6] file:ml-3 file:rounded-lg file:border-0 file:bg-[#292D36] file:px-3 file:py-2 file:text-[#F2F3F5]"/>
       {sampleName && <p className="text-xs text-[#D8DCE4]">نمونه انتخاب‌شده: {sampleName} {loadingTake ? '· در حال بارگذاری…' : ''}</p>}
       <label className="flex items-start gap-2 text-xs leading-6 text-[#D8DCE4]"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)} className="mt-1 accent-[#E8A33D]"/><span>تأیید می‌کنم این نمونه صدای خودم است یا اجازه صریح صاحب صدا را دارم و با پردازش ابری آن برای ساخت صدای آواز موافقم.</span></label>
@@ -273,13 +269,11 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
           {phonemizationBusy ? <Loader2 className="animate-spin" size={17}/> : <Wand2 size={17}/>}
           تحلیل تلفظ فارسی (IPA)
         </button>
-        {!capabilities?.phonemizerConfigured && <p className="text-[11px] leading-5 text-[#A4AAB6]">موتور کوچک WebAssembly و واژه‌نامه فارسی هنگام نخستین استفاده از اینترنت بارگذاری می‌شوند؛ مدل سنگینی داخل APK قرار نمی‌گیرد.</p>}
         {phonemization && <div className="space-y-2 rounded-lg border border-white/10 bg-[#0E0F12] p-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-semibold text-[#D8DCE4]">پیش‌نویس آوانویسی IPA</span>
             <span className="text-[#E8A33D]">{phonemization.engine} · {phonemization.engineVersion}</span>
           </div>
-          <p className="text-[11px] leading-5 text-[#A4AAB6]">آوانویسی هر واژه قابل ویرایش است؛ فعلاً فقط برای راهنمای هجابندی دستی است و به موتور آواز ارسال نمی‌شود. هجابندی خودکار نداریم.</p>
           <div className="max-h-52 space-y-1 overflow-y-auto">
             {phonemization.tokens.filter(token => token.kind === 'word').map(token => <div key={token.index} className="grid grid-cols-[1fr_1.2fr] gap-3 border-b border-white/5 py-1.5 text-xs">
               <span className="text-[#D8DCE4]">{token.text}</span>
@@ -300,12 +294,10 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
           <span className="font-semibold text-[#D8DCE4]">تطبیق دستی هجا با نت‌ها</span>
           <span className="text-[#E8A33D]">{notes.length} نت</span>
         </div>
-        <p className="text-[11px] leading-5 text-[#A4AAB6]">هجاها را به ترتیب اجرای نت‌ها وارد کن و با فاصله یا خط جدید جدا کن. برای هجایی که روی چند نت کشیده می‌شود، همان هجا را به تعداد نت‌ها تکرار کن. هیچ تقسیم حدسی روی نت‌ها انجام نمی‌شود.</p>
         <textarea value={syllableSequence} onChange={e=>setSyllableSequence(e.target.value)} rows={3} className={field} placeholder="مثال: سا لا م ..."/>
         <button type="button" onClick={applySyllableSequence} disabled={!syllableSequence.trim() || notes.length === 0} className="w-full rounded-lg border border-[#E8A33D]/40 px-3 py-2 text-xs text-[#E8A33D] disabled:opacity-40">اعمال هجاها به ترتیب روی نت‌ها</button>
       </div>}
       {notes.length > 0 && <div className="space-y-2">
-        <p className="text-xs text-[#A4AAB6]">تطبیق هجا با نت‌ها · هر ردیف را مطابق تلفظ و کشش واقعی اصلاح کن.</p>
         <div className="max-h-72 space-y-2 overflow-y-auto">
           {notes.map((note,index)=><div key={index} className="grid grid-cols-[52px_1fr_64px] items-center gap-2 rounded-lg bg-[#0E0F12] p-2 text-xs">
             <span className="font-mono text-[#E8A33D]" dir="ltr">MIDI {note.midi}</span>
@@ -314,7 +306,6 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
           </div>)}
         </div>
       </div>}
-      <p className="text-[11px] leading-5 text-[#A4AAB6]">ملودی از فایل MIDI واقعی خوانده می‌شود؛ تطبیق هجا با نت‌ها با ورودی دقیق تو انجام می‌شود و متن به‌صورت حدسی روی نت‌ها پخش نمی‌شود.</p>
       <button onClick={handleCreate} disabled={jobBusy || !capabilities?.inferenceReady || !enrollment || enrollment.status !== 'ready' || notes.length < 2} className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#E8A33D] px-4 py-3 text-sm font-semibold text-[#0E0F12] disabled:opacity-40">{jobBusy ? <Loader2 className="animate-spin" size={17}/> : <Wand2 size={17}/>}ساخت آواز با صدای من</button>
     </section>
 
