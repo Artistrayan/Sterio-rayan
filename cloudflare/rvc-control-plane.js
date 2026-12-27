@@ -1,0 +1,152 @@
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+  });
+}
+
+function constantTimeEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+function providerConfig(env) {
+  const base = env.RVC_GPU_URL?.trim();
+  const secret = env.RVC_GPU_SERVICE_TOKEN?.trim();
+  if (!base || !secret) return null;
+  try {
+    const url = new URL(base);
+    if (url.protocol !== "https:") return null;
+    return { base: url.toString().replace(/\/$/, ""), secret };
+  } catch {
+    return null;
+  }
+}
+
+function validModelId(value) {
+  return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(value);
+}
+
+async function authenticate(request, env) {
+  const expected = env.SINGING_PERSONAL_ACCESS_TOKEN?.trim();
+  if (!expected || expected.length < 32) {
+    return { error: json({ error: "کلید دسترسی شخصی در Worker پیکربندی نشده است.", code: "PERSONAL_ACCESS_NOT_CONFIGURED" }, 503) };
+  }
+  const supplied = request.headers.get("X-Rayan-Personal-Token") || "";
+  if (!constantTimeEqual(supplied, expected)) {
+    return { error: json({ error: "کلید دسترسی شخصی معتبر نیست.", code: "PERSONAL_ACCESS_DENIED" }, 401) };
+  }
+  return { ownerId: "rayan-personal" };
+}
+
+export async function handleRvcRequest(request, env, url) {
+  const path = url.pathname;
+  if (!path.startsWith("/api/v1/rvc/")) return null;
+  if (request.method === "OPTIONS") return new Response(null, { status: 204 });
+
+  const auth = await authenticate(request, env);
+  if (auth.error) return auth.error;
+  const provider = providerConfig(env);
+
+  if (path === "/api/v1/rvc/capabilities" && request.method === "GET") {
+    return json({
+      service: "rayan-rvc",
+      access: "private",
+      providerConfigured: Boolean(provider),
+      inferenceReady: false,
+      conversion: "singing-to-singing-voice-conversion",
+      sourceRequired: "singing-audio",
+      output: { format: "wav", accompaniment: false },
+      message: provider
+        ? "سرویس RVC تنظیم شده است؛ سلامت مدل و تبدیل فارسی باید با آزمون واقعی تأیید شود."
+        : "موتور RVC هنوز به سرویس GPU متصل نشده است.",
+    });
+  }
+
+  if (!provider) {
+    return json({ error: "موتور تبدیل صدای RVC هنوز به Worker متصل نشده است.", code: "RVC_ENGINE_UNAVAILABLE" }, 503);
+  }
+
+  if (path === "/api/v1/rvc/models" && request.method === "GET") {
+    const response = await fetch(`${provider.base}/v1/rvc/models`, {
+      headers: { Authorization: `Bearer ${provider.secret}`, "X-Rayan-Owner-Id": auth.ownerId, Accept: "application/json" },
+      signal: AbortSignal.timeout(30000),
+    });
+    if (!response.ok) return json({ error: "فهرست مدل‌های RVC از سرویس دریافت نشد.", code: "RVC_MODELS_UNAVAILABLE" }, response.status >= 500 ? 502 : 400);
+    let payload;
+    try { payload = await response.json(); } catch { return json({ error: "پاسخ فهرست مدل‌های RVC معتبر نیست." }, 502); }
+    if (!Array.isArray(payload.models) || payload.models.length > 200) return json({ error: "ساختار فهرست مدل‌های RVC معتبر نیست." }, 502);
+    const models = payload.models.filter(model => model && validModelId(model.id) &&
+      typeof model.name === "string" && model.name.length <= 120 &&
+      model.status === "ready" && model.task === "voice_conversion")
+      .map(model => ({ id: model.id, name: model.name, language: typeof model.language === "string" ? model.language : "unknown" }));
+    return json({ models });
+  }
+
+  if (path === "/api/v1/rvc/convert" && request.method === "POST") {
+    const length = request.headers.get("Content-Length");
+    if (length && (!/^\d+$/.test(length) || Number(length) > 32 * 1024 * 1024)) {
+      return json({ error: "حجم درخواست تبدیل از ۳۲ مگابایت بیشتر است.", code: "RVC_REQUEST_TOO_LARGE" }, 413);
+    }
+    let form;
+    try { form = await request.formData(); } catch { return json({ error: "فرم فایل صوتی معتبر نیست." }, 400); }
+    const audio = form.get("audio");
+    const modelId = form.get("modelId");
+    const pitch = Number(form.get("pitch") ?? 0);
+    const indexRate = Number(form.get("indexRate") ?? 0.75);
+    const f0Method = form.get("f0Method") || "rmvpe";
+    if (!(audio instanceof File) || !audio.size || audio.size > 30 * 1024 * 1024) return json({ error: "فایل آواز معتبر با حداکثر حجم ۳۰ مگابایت انتخاب کن." }, 400);
+    if (!["audio/wav", "audio/x-wav", "audio/mpeg", "audio/mp4", "audio/ogg", "audio/flac"].includes(audio.type)) return json({ error: "فقط فایل صوتی WAV، MP3، M4A، OGG یا FLAC پذیرفته می‌شود." }, 415);
+    if (!validModelId(modelId)) return json({ error: "مدل RVC معتبر انتخاب نشده است." }, 400);
+    if (!Number.isInteger(pitch) || pitch < -12 || pitch > 12) return json({ error: "تغییر گام باید بین منفی ۱۲ تا مثبت ۱۲ نیم‌پرده باشد." }, 400);
+    if (!Number.isFinite(indexRate) || indexRate < 0 || indexRate > 1) return json({ error: "Index rate باید بین صفر و یک باشد." }, 400);
+    if (!["rmvpe", "harvest", "crepe"].includes(f0Method)) return json({ error: "روش استخراج گام معتبر نیست." }, 400);
+
+    const upstreamForm = new FormData();
+    upstreamForm.set("audio", audio, audio.name || "singing-source");
+    upstreamForm.set("modelId", modelId);
+    upstreamForm.set("pitch", String(pitch));
+    upstreamForm.set("indexRate", String(indexRate));
+    upstreamForm.set("f0Method", f0Method);
+    const upstream = await fetch(`${provider.base}/v1/rvc/convert`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${provider.secret}`, "X-Rayan-Owner-Id": auth.ownerId, Accept: "audio/wav" },
+      body: upstreamForm,
+      signal: AbortSignal.timeout(240000),
+    });
+    if (!upstream.ok) {
+      const detail = await upstream.text();
+      return json({ error: detail.slice(0, 400) || "تبدیل RVC انجام نشد.", code: "RVC_CONVERSION_FAILED" }, upstream.status === 429 ? 429 : upstream.status >= 500 ? 502 : 400);
+    }
+    const mime = (upstream.headers.get("Content-Type") || "").split(";")[0].toLowerCase();
+    if (mime !== "audio/wav" && mime !== "audio/x-wav" && mime !== "application/octet-stream") {
+      await upstream.body?.cancel();
+      return json({ error: "موتور RVC به‌جای WAV خروجی معتبر برنگرداند.", code: "RVC_INVALID_OUTPUT" }, 502);
+    }
+    if (!upstream.body) return json({ error: "خروجی صوتی RVC خالی است.", code: "RVC_EMPTY_OUTPUT" }, 502);
+    let bytes = 0;
+    const bounded = upstream.body.pipeThrough(new TransformStream({
+      transform(chunk, controller) {
+        bytes += chunk.byteLength;
+        if (bytes > 80 * 1024 * 1024) {
+          controller.error(new Error("RVC_OUTPUT_TOO_LARGE"));
+          return;
+        }
+        controller.enqueue(chunk);
+      },
+    }));
+    return new Response(bounded, {
+      status: 200,
+      headers: {
+        "Content-Type": "audio/wav",
+        "Content-Disposition": 'attachment; filename="rayan-rvc-vocal.wav"',
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  }
+
+  return json({ error: "مسیر RVC پیدا نشد." }, 404);
+}
