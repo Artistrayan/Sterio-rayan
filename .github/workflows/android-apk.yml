@@ -6,6 +6,9 @@ on:
     branches: [main]
     paths:
       - 'android/**'
+      - 'src/**'
+      - 'public/**'
+      - 'index.html'
       - 'native/**'
       - 'capacitor.config.*'
       - 'package.json'
