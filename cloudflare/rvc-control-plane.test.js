@@ -154,6 +154,33 @@ test("RVC dataset intake proxies only explicitly consented WAV pairs to the priv
   }
 });
 
+test("RVC dataset upload reconstructs transcript for older clients from the original manifest", async () => {
+  const originalFetch = globalThis.fetch;
+  let receivedTranscript = "";
+  globalThis.fetch = async (_input, init = {}) => {
+    receivedTranscript = await init.body.get("transcript").text();
+    return Response.json({ status: "stored", pairId: "pair-legacy", dataset: "private" }, { status: 201 });
+  };
+  try {
+    const form = new FormData();
+    form.set("speech", new File([new Uint8Array([1, 2])], "speech.wav", { type: "audio/wav" }));
+    form.set("singing", new File([new Uint8Array([3, 4])], "singing.wav", { type: "audio/wav" }));
+    form.set("manifest", new File([JSON.stringify({ schema_version: "1.1.0", text_original: "سلام دنیا" })], "manifest.json", { type: "application/json" }));
+    const req = request("/api/v1/rvc/dataset/pair", {
+      method: "POST", body: form, headers: { "X-Rayan-Training-Consent": "true" },
+    });
+    const res = await handleRvcRequest(req, {
+      SINGING_PERSONAL_ACCESS_TOKEN: token,
+      RVC_GPU_URL: "https://rvc.example",
+      RVC_GPU_SERVICE_TOKEN: "private-provider-token-value",
+    }, new URL(req.url));
+    assert.equal(res.status, 201);
+    assert.equal(receivedTranscript.trim(), "سلام دنیا");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("RVC dataset deletion validates pair identifiers before provider access", async () => {
   const req = request("/api/v1/rvc/dataset/pair/not-a-valid-id", { method: "DELETE" });
   const res = await handleRvcRequest(req, { SINGING_PERSONAL_ACCESS_TOKEN: token }, new URL(req.url));
