@@ -13,7 +13,7 @@ export interface AudioQualityReport {
 }
 export function assessAudioQuality(metrics: AudioQualityMetrics): AudioQualityReport {
   const issues: string[] = [];
-  if (!Number.isFinite(metrics.durationMs) || metrics.durationMs < 1000 || metrics.durationMs > 30000) issues.push('duration_out_of_range');
+  if (!Number.isFinite(metrics.durationMs) || metrics.durationMs < 1000 || metrics.durationMs > 240000) issues.push('duration_out_of_range');
   if (!Number.isInteger(metrics.sampleRateHz) || metrics.sampleRateHz < 16000 || metrics.sampleRateHz > 96000) issues.push('unsupported_sample_rate');
   if (metrics.channels !== 1) issues.push('not_mono');
   if (!Number.isFinite(metrics.peak) || metrics.peak < 0.0001) issues.push('signal_missing');
@@ -23,7 +23,7 @@ export function assessAudioQuality(metrics: AudioQualityMetrics): AudioQualityRe
   return { passed: issues.length === 0, issues };
 }
 export const AUDIO_QUALITY_ISSUE_LABELS: Record<string, string> = {
-  duration_out_of_range: 'مدت ضبط باید بین ۱ تا ۳۰ ثانیه باشد.',
+  duration_out_of_range: 'مدت هر برداشت باید بین ۱ ثانیه تا ۴ دقیقه باشد.',
   unsupported_sample_rate: 'نرخ نمونه‌برداری باید بین ۱۶ تا ۹۶ کیلوهرتز باشد.',
   not_mono: 'فایل باید تک‌کاناله باشد.',
   signal_missing: 'سیگنال صوتی معتبر شناسایی نشد.',
