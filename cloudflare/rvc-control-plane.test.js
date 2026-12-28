@@ -185,3 +185,29 @@ test("RVC dataset deletion proxies only a valid pair id to the private provider"
     globalThis.fetch = originalFetch;
   }
 });
+
+test("RVC dataset upload returns a structured gateway error when the private provider cannot be reached", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new TypeError("network unreachable"); };
+  try {
+    const form = new FormData();
+    form.set("speech", new File([new Uint8Array([1, 2])], "speech.wav", { type: "audio/wav" }));
+    form.set("singing", new File([new Uint8Array([3, 4])], "singing.wav", { type: "audio/wav" }));
+    form.set("manifest", new File(['{"schema_version":"1.1.0"}'], "manifest.json", { type: "application/json" }));
+    const req = request("/api/v1/rvc/dataset/pair", {
+      method: "POST", body: form, headers: { "X-Rayan-Training-Consent": "true" },
+    });
+    const res = await handleRvcRequest(req, {
+      SINGING_PERSONAL_ACCESS_TOKEN: token,
+      RVC_GPU_URL: "https://rvc.example",
+      RVC_GPU_SERVICE_TOKEN: "private-provider-token-value",
+    }, new URL(req.url));
+    assert.equal(res.status, 502);
+    assert.deepEqual(await res.json(), {
+      error: "اتصال Worker به مخزن خصوصی برقرار نشد. فایل‌های محلی حفظ شده‌اند؛ وضعیت سرویس مخزن باید بررسی شود.",
+      code: "RVC_DATASET_UPSTREAM_UNREACHABLE",
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
