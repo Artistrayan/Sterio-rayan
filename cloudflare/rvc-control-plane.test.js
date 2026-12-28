@@ -152,3 +152,36 @@ test("RVC dataset intake proxies only explicitly consented WAV pairs to the priv
     globalThis.fetch = originalFetch;
   }
 });
+
+test("RVC dataset deletion validates pair identifiers before provider access", async () => {
+  const req = request("/api/v1/rvc/dataset/pair/not-a-valid-id", { method: "DELETE" });
+  const res = await handleRvcRequest(req, { SINGING_PERSONAL_ACCESS_TOKEN: token }, new URL(req.url));
+  assert.equal(res.status, 404);
+});
+
+test("RVC dataset deletion proxies only a valid pair id to the private provider", async () => {
+  const originalFetch = globalThis.fetch;
+  let requestedUrl = "";
+  let authorization = "";
+  globalThis.fetch = async (input, init = {}) => {
+    requestedUrl = String(input);
+    authorization = new Headers(init.headers).get("Authorization") || "";
+    assert.equal(init.method, "DELETE");
+    return Response.json({ status: "deleted", pairId: "a".repeat(32) });
+  };
+  try {
+    const pairId = "a".repeat(32);
+    const req = request(`/api/v1/rvc/dataset/pair/${pairId}`, { method: "DELETE" });
+    const res = await handleRvcRequest(req, {
+      SINGING_PERSONAL_ACCESS_TOKEN: token,
+      RVC_GPU_URL: "https://rvc.example",
+      RVC_GPU_SERVICE_TOKEN: "private-provider-token-value",
+    }, new URL(req.url));
+    assert.equal(res.status, 200);
+    assert.equal(requestedUrl, `https://rvc.example/v1/rvc/dataset/pair/${pairId}`);
+    assert.equal(authorization, "Bearer private-provider-token-value");
+    assert.deepEqual(await res.json(), { status: "deleted", pairId });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
