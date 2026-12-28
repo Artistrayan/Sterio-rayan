@@ -19,7 +19,8 @@ This repository contains a Kaggle notebook at `notebooks/rayan-rvc-training.ipyn
 ## Data requirements and privacy
 
 - Recordings remain on the phone until the owner checks the separate upload consent in Stereo Rayan.
-- The app converts each pair to mono WAV and sends it with a minimal manifest to the private dataset repository only after separate upload consent. Uploaded pairs are listed in the recorder and can be deleted individually.
+- The app converts each pair to mono WAV and sends it with a minimal manifest to the private dataset repository only after separate upload consent. Uploaded pairs are listed in the recorder; deleting a pair removes it from the active dataset revision. Hugging Face commit history may retain earlier file versions, so this is not a guarantee of immediate historical erasure.
+- Kaggle working-directory copies and already-trained model weights are separate artifacts; deleting an uploaded pair does not automatically erase those copies or retrain/erase an existing model.
 - Aim for 15–30 minutes of varied, clean singing. Each in-app pair is capped at 4 minutes to keep the WAV upload within the free Worker request-size limit; upload several pairs. The notebook blocks training below 8 minutes total singing, which usually means at least two complete pairs. This is a minimum threshold, not a quality guarantee.
 - The dataset repository is private. Do not share its access token or notebook output containing secrets.
 - The notebook does not automatically enable paid hardware. Kaggle free GPU availability, weekly quota, and session duration are controlled by Kaggle and can change.
