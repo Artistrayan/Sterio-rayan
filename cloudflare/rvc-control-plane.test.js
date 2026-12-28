@@ -135,6 +135,7 @@ test("RVC dataset intake proxies only explicitly consented WAV pairs to the priv
     const form = new FormData();
     form.set("speech", new File([new Uint8Array([1, 2])], "speech.wav", { type: "audio/wav" }));
     form.set("singing", new File([new Uint8Array([3, 4])], "singing.wav", { type: "audio/wav" }));
+    form.set("transcript", new File(["سلام"], "transcript.txt", { type: "text/plain" }));
     form.set("manifest", new File(['{"schema_version":"1.1.0"}'], "manifest.json", { type: "application/json" }));
     const req = request("/api/v1/rvc/dataset/pair", {
       method: "POST", body: form, headers: { "X-Rayan-Training-Consent": "true" },
@@ -193,6 +194,7 @@ test("RVC dataset upload returns a structured gateway error when the private pro
     const form = new FormData();
     form.set("speech", new File([new Uint8Array([1, 2])], "speech.wav", { type: "audio/wav" }));
     form.set("singing", new File([new Uint8Array([3, 4])], "singing.wav", { type: "audio/wav" }));
+    form.set("transcript", new File(["سلام"], "transcript.txt", { type: "text/plain" }));
     form.set("manifest", new File(['{"schema_version":"1.1.0"}'], "manifest.json", { type: "application/json" }));
     const req = request("/api/v1/rvc/dataset/pair", {
       method: "POST", body: form, headers: { "X-Rayan-Training-Consent": "true" },
