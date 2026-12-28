@@ -70,7 +70,7 @@ function cors(origin) {
   const headers = {
     "Vary": "Origin",
     "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Rayan-Personal-Token",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Rayan-Personal-Token, X-Rayan-Training-Consent",
     "Access-Control-Max-Age": "86400"
   };
   if (origin && ALLOWED_ORIGINS.has(origin)) headers["Access-Control-Allow-Origin"] = origin;
