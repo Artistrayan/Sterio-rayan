@@ -228,6 +228,25 @@ def upload_training_pair(
     return {"status": "stored", "pairId": pair_id, "dataset": "private"}
 
 
+@api.delete("/v1/rvc/dataset/pair/{pair_id}")
+def delete_training_pair(pair_id: str, authorization: Optional[str] = Header(default=None)):
+    _authorized(authorization)
+    if not DATASET_REPO:
+        raise HTTPException(503, "Private training dataset repository is not configured.")
+    if not re.fullmatch(r"[a-f0-9]{32}", pair_id):
+        raise HTTPException(400, "Invalid training pair id.")
+    try:
+        HfApi(token=HF_TOKEN).delete_folder(
+            repo_id=DATASET_REPO,
+            repo_type="dataset",
+            path_in_repo=f"pairs/{pair_id}",
+            commit_message=f"Owner deletion of personal training pair {pair_id}",
+        )
+    except Exception as exc:
+        raise HTTPException(502, "Private dataset deletion failed: " + type(exc).__name__) from exc
+    return {"status": "deleted", "pairId": pair_id}
+
+
 @api.get("/v1/rvc/models")
 def models(authorization: Optional[str] = Header(default=None)):
     _authorized(authorization)
