@@ -104,7 +104,7 @@ export async function handleRvcRequest(request, env, url) {
     }
     const transcript = submittedTranscript instanceof File
       ? submittedTranscript
-      : new File([transcriptText + "\\n"], "transcript.txt", { type: "text/plain" });
+      : new File([transcriptText + "\n"], "transcript.txt", { type: "text/plain" });
     for (const file of [speech, singing]) {
       if (!file.size || file.size > 25 * 1024 * 1024 || !["audio/wav", "audio/x-wav"].includes(file.type)) {
         return json({ error: "هر دو برداشت باید WAV معتبر و حداکثر ۲۵ مگابایت باشند.", code: "RVC_DATASET_AUDIO_INVALID" }, 415);
