@@ -84,18 +84,41 @@ export async function handleRvcRequest(request, env, url) {
     try { form = await request.formData(); } catch { return json({ error: "فرم جفت صوتی معتبر نیست." }, 400); }
     const speech = form.get("speech");
     const singing = form.get("singing");
-    const transcript = form.get("transcript");
+    const submittedTranscript = form.get("transcript");
     const manifest = form.get("manifest");
-    if (!(speech instanceof File) || !(singing instanceof File) || !(transcript instanceof File) || !(manifest instanceof File)) {
-      return json({ error: "فایل‌های گفتار، آواز، متن ساده و مشخصات آموزشی الزامی هستند." }, 400);
+    if (!(speech instanceof File) || !(singing instanceof File) || !(manifest instanceof File)) {
+      return json({ error: "فایل‌های گفتار، آواز و مشخصات آموزشی الزامی هستند." }, 400);
     }
+    // Backward compatibility: older Android builds do not attach transcript.txt.
+    // Recover the exact original Persian text from the submitted manifest and
+    // create the UTF-8 text asset server-side; never invent transcript content.
+    let manifestData;
+    try {
+      manifestData = JSON.parse(await manifest.text());
+    } catch {
+      return json({ error: "فایل مشخصات آموزشی JSON معتبر نیست.", code: "RVC_DATASET_MANIFEST_INVALID" }, 400);
+    }
+    const transcriptText = typeof manifestData?.text_original === "string" ? manifestData.text_original.trim() : "";
+    if (!transcriptText) {
+      return json({ error: "متن اصلی در مشخصات آموزشی وجود ندارد؛ فایل متن قابل بازیابی نیست.", code: "RVC_DATASET_TRANSCRIPT_MISSING" }, 400);
+    }
+    const transcript = submittedTranscript instanceof File
+      ? submittedTranscript
+      : new File([transcriptText + "\\n"], "transcript.txt", { type: "text/plain" });
     for (const file of [speech, singing]) {
       if (!file.size || file.size > 25 * 1024 * 1024 || !["audio/wav", "audio/x-wav"].includes(file.type)) {
         return json({ error: "هر دو برداشت باید WAV معتبر و حداکثر ۲۵ مگابایت باشند.", code: "RVC_DATASET_AUDIO_INVALID" }, 415);
       }
     }
-    if (!transcript.size || transcript.size > 16 * 1024 || !["text/plain", "text/plain;charset=utf-8"].includes(transcript.type)) {
+    if (!transcript.size || transcript.size > 16 * 1024 || (submittedTranscript instanceof File && !["text/plain", "text/plain;charset=utf-8"].includes(transcript.type))) {
       return json({ error: "فایل متن فارسی باید UTF-8 و حداکثر ۱۶ کیلوبایت باشد.", code: "RVC_DATASET_TRANSCRIPT_INVALID" }, 400);
+    }
+    let submittedText;
+    try { submittedText = (await transcript.text()).trim(); } catch {
+      return json({ error: "خواندن فایل متن فارسی ناموفق بود.", code: "RVC_DATASET_TRANSCRIPT_INVALID" }, 400);
+    }
+    if (submittedText !== transcriptText) {
+      return json({ error: "متن ساده با متن اصلی مشخصات آموزشی مطابقت ندارد.", code: "RVC_DATASET_TRANSCRIPT_MISMATCH" }, 400);
     }
     if (manifest.size > 128 * 1024 || !["application/json", "text/json"].includes(manifest.type)) {
       return json({ error: "فایل مشخصات آموزشی معتبر نیست." }, 400);
