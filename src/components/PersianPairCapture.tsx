@@ -4,6 +4,7 @@ import { normalizePersianText } from '../lib/persianText';
 import { clearPersistedPairCapture, loadPersistedPairCapture, savePersistedPairCapture } from '../audio/persianPairStorage';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { assessAudioQuality, AUDIO_QUALITY_ISSUE_LABELS, type AudioQualityMetrics, type AudioQualityReport } from '../lib/audioQuality';
+import { uploadRvcTrainingPair } from '../lib/rvcClient';
 
 type TakeKind = 'speech' | 'singing';
 type SavedTake = { blob: Blob; url: string; mimeType: string; durationMs: number };
@@ -109,6 +110,9 @@ export function PersianPairCapture() {
   const [text, setText] = useState('');
   const [consent, setConsent] = useState(false);
   const [consentAt, setConsentAt] = useState<string | null>(null);
+  const [trainingUploadConsent, setTrainingUploadConsent] = useState(false);
+  const [uploadingPair, setUploadingPair] = useState(false);
+  const [uploadedPairId, setUploadedPairId] = useState('');
   const [recording, setRecording] = useState<TakeKind | null>(null);
   const [speech, setSpeech] = useState<SavedTake | null>(null);
   const [singing, setSinging] = useState<SavedTake | null>(null);
@@ -232,6 +236,9 @@ export function PersianPairCapture() {
           const url = URL.createObjectURL(blob);
           urlsRef.current.push(url);
           const saved = { blob, url, mimeType: blob.type, durationMs };
+          setTrainingUploadConsent(false);
+          setUploadedPairId('');
+          setManifestBlob(null);
           if (kind === 'speech') {
             setSpeech(old => { if (old?.url) URL.revokeObjectURL(old.url); return saved; });
             setSpeechQuality(null);
@@ -348,6 +355,44 @@ export function PersianPairCapture() {
     }
   };
 
+  const uploadTrainingPair = async () => {
+    if (!speech || !singing || !manifestBlob || !trainingUploadConsent || !consentAt) {
+      setError('ابتدا هر دو برداشت و فایل مشخصات را آماده کن و رضایت مستقل ارسال برای آموزش را فعال کن.');
+      return;
+    }
+    if (uploadedPairId) {
+      setNotice('این جفت صوتی قبلاً در مخزن خصوصی ثبت شده است.');
+      return;
+    }
+    setUploadingPair(true);
+    setError('');
+    setNotice('');
+    try {
+      const [speechWav, singingWav] = await Promise.all([convertAudioToWav(speech.blob), convertAudioToWav(singing.blob)]);
+      const originalManifest = JSON.parse(await manifestBlob.text()) as Record<string, unknown>;
+      const uploadConsent = {
+        confirmed: true,
+        version: '1.0.0',
+        purpose: 'private-rvc-model-training',
+        confirmed_at: new Date().toISOString(),
+        destination: 'Artistrayan/rayan-stereo-dataset',
+        retention: 'until_deleted_by_owner',
+      };
+      const finalManifest = new Blob([JSON.stringify({ ...originalManifest, upload_consent: uploadConsent }, null, 2)], { type: 'application/json' });
+      const result = await uploadRvcTrainingPair({ getPersonalToken: () => localStorage.getItem('rayan_personal_access_token') || '' }, {
+        speech: speechWav,
+        singing: singingWav,
+        manifest: finalManifest,
+      });
+      setUploadedPairId(result.pairId);
+      setNotice('جفت صوتی با موفقیت در مخزن خصوصی ذخیره شد. آموزش هنوز اجرا نشده است. شناسه: ' + result.pairId);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'ارسال امن جفت صوتی ناموفق بود.');
+    } finally {
+      setUploadingPair(false);
+    }
+  };
+
   const renderQuality = (quality: InspectedTake | null) => {
     if (!quality) return <p className="text-[10px] text-[#A4AAB6]">در انتظار تحلیل کیفیت…</p>;
     return <div className="space-y-1">
@@ -368,7 +413,7 @@ export function PersianPairCapture() {
       if (normalizePersianText(next) !== normalizePersianText(text)) {
         if (speech?.url) URL.revokeObjectURL(speech.url);
         if (singing?.url) URL.revokeObjectURL(singing.url);
-        setSpeech(null); setSinging(null); setSpeechQuality(null); setSingingQuality(null); setManifestBlob(null); setManifestUrl(previous => { if (previous) URL.revokeObjectURL(previous); return ''; });
+        setSpeech(null); setSinging(null); setSpeechQuality(null); setSingingQuality(null); setManifestBlob(null); setTrainingUploadConsent(false); setUploadedPairId(''); setManifestUrl(previous => { if (previous) URL.revokeObjectURL(previous); return ''; });
         void clearPersistedPairCapture().catch(() => setError('پاک‌سازی برداشت‌های قبلی از حافظه محلی ناموفق بود.'));
       }
       setText(next);
@@ -392,6 +437,8 @@ export function PersianPairCapture() {
       {speechQuality!.report.passed && singingQuality!.report.passed ? 'هر دو فایل از آزمون‌های عددی اولیه عبور کرده‌اند؛ بازبینی شنیداری هنوز لازم است.' : 'حداقل یکی از فایل‌ها از آزمون کیفیت عبور نکرده است؛ نتیجه در JSON ثبت می‌شود.'}
     </p>}
     <button onClick={() => void downloadManifest()} disabled={!speech || !singing || !!recording || !consentAt} className="w-full rounded-lg border border-[#34B87E]/40 px-3 py-2.5 text-xs font-semibold text-[#34B87E] disabled:opacity-40">آماده‌سازی فایل مشخصات جفت صوتی (JSON)</button>
+    <label className="flex items-start gap-2 text-xs leading-6 text-[#D8DCE4]"><input type="checkbox" checked={trainingUploadConsent} disabled={uploadingPair || !!uploadedPairId} onChange={event => setTrainingUploadConsent(event.target.checked)} className="mt-1 accent-[#E8A33D]"/><span>اجازه می‌دهم این دو فایل صوتی برای آموزش مدل صدای شخصی من به مخزن خصوصی رایان ارسال و نگهداری شوند. این اجازه جدا از رضایت ضبط است.</span></label>
+    <button type="button" onClick={() => void uploadTrainingPair()} disabled={!speech || !singing || !manifestBlob || !trainingUploadConsent || uploadingPair || !!uploadedPairId || !!recording} className="w-full rounded-lg bg-[#E8A33D] px-3 py-3 text-xs font-semibold text-[#0E0F12] disabled:opacity-40">{uploadingPair ? 'در حال تبدیل و ارسال امن…' : uploadedPairId ? 'جفت صوتی در مخزن خصوصی ثبت شد' : 'ارسال به مخزن خصوصی برای آموزش'}</button>
     {manifestUrl && <><button type="button" onClick={() => { if (!manifestBlob) return; setError(''); setNotice(''); void saveOrShareAudioFile(manifestBlob, 'rayan-persian-pair-manifest.json', 'مشخصات جفت صوتی رایان').then(setNotice).catch(cause => setError(cause instanceof Error ? cause.message : 'ذخیره فایل JSON انجام نشد.')); }} className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#34B87E]/10 px-3 py-3 text-xs font-semibold text-[#34B87E]"><Download size={15}/>ذخیره فایل JSON در گوشی</button><a href={manifestUrl} download="rayan-persian-pair-manifest.json" className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#34B87E]/30 px-3 py-2 text-xs font-semibold text-[#34B87E]">دریافت مستقیم JSON (مرورگر)</a></>}
     <p className="text-[10px] leading-5 text-[#A4AAB6]">آزمون‌ها شامل مدت، نرخ نمونه‌برداری، تک‌کاناله‌بودن، شدت سیگنال، کلیپ‌شدن و نسبت سکوت‌اند. عبور از آزمون عددی به‌تنهایی به معنی تأیید کیفیت شنیداری یا آماده‌بودن برای آموزش نیست.</p>
     {notice && <p role="status" className="text-xs leading-5 text-[#34B87E]">{notice}</p>}
