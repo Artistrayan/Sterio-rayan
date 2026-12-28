@@ -84,14 +84,18 @@ export async function handleRvcRequest(request, env, url) {
     try { form = await request.formData(); } catch { return json({ error: "فرم جفت صوتی معتبر نیست." }, 400); }
     const speech = form.get("speech");
     const singing = form.get("singing");
+    const transcript = form.get("transcript");
     const manifest = form.get("manifest");
-    if (!(speech instanceof File) || !(singing instanceof File) || !(manifest instanceof File)) {
-      return json({ error: "فایل‌های گفتار، آواز و مشخصات آموزشی الزامی هستند." }, 400);
+    if (!(speech instanceof File) || !(singing instanceof File) || !(transcript instanceof File) || !(manifest instanceof File)) {
+      return json({ error: "فایل‌های گفتار، آواز، متن ساده و مشخصات آموزشی الزامی هستند." }, 400);
     }
     for (const file of [speech, singing]) {
       if (!file.size || file.size > 25 * 1024 * 1024 || !["audio/wav", "audio/x-wav"].includes(file.type)) {
         return json({ error: "هر دو برداشت باید WAV معتبر و حداکثر ۲۵ مگابایت باشند.", code: "RVC_DATASET_AUDIO_INVALID" }, 415);
       }
+    }
+    if (!transcript.size || transcript.size > 16 * 1024 || !["text/plain", "text/plain;charset=utf-8"].includes(transcript.type)) {
+      return json({ error: "فایل متن فارسی باید UTF-8 و حداکثر ۱۶ کیلوبایت باشد.", code: "RVC_DATASET_TRANSCRIPT_INVALID" }, 400);
     }
     if (manifest.size > 128 * 1024 || !["application/json", "text/json"].includes(manifest.type)) {
       return json({ error: "فایل مشخصات آموزشی معتبر نیست." }, 400);
@@ -99,6 +103,7 @@ export async function handleRvcRequest(request, env, url) {
     const upstreamForm = new FormData();
     upstreamForm.set("speech", speech, "speech.wav");
     upstreamForm.set("singing", singing, "singing.wav");
+    upstreamForm.set("transcript", transcript, "transcript.txt");
     upstreamForm.set("manifest", manifest, "manifest.json");
     let upstream;
     try {
