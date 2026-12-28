@@ -31,3 +31,13 @@ test('rejects empty signal and invalid measurements', () => {
   const report = assessAudioQuality({ ...clean, peak: 0, rms: 0, clippedSampleRatio: Number.NaN });
   assert.deepEqual(report.issues, ['signal_missing', 'signal_too_quiet', 'clipping_detected']);
 });
+
+
+test('accepts recordings longer than 30 seconds up to the four-minute capture limit', () => {
+  assert.deepEqual(assessAudioQuality({ ...clean, durationMs: 31_000 }), { passed: true, issues: [] });
+  assert.deepEqual(assessAudioQuality({ ...clean, durationMs: 240_000 }), { passed: true, issues: [] });
+});
+
+test('rejects recordings longer than the four-minute capture limit', () => {
+  assert.deepEqual(assessAudioQuality({ ...clean, durationMs: 240_001 }).issues, ['duration_out_of_range']);
+});
