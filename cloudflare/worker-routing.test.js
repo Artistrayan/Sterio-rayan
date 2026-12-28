@@ -40,6 +40,29 @@ test("production Worker returns 404, not 405, for unknown API GET routes", async
   assert.equal(response.status, 404);
 });
 
+test("RVC dataset upload accepts a numeric Content-Length below the configured limit", async () => {
+  const form = new FormData();
+  form.set("unused", "test");
+  const request = new Request("https://worker.example/api/v1/rvc/dataset/pair", {
+    method: "POST",
+    headers: {
+      "X-Rayan-Personal-Token": token,
+      "X-Rayan-Training-Consent": "true",
+      "Content-Length": "1203200",
+    },
+    body: form,
+  });
+  const response = await worker.fetch(request, {
+    SINGING_PERSONAL_ACCESS_TOKEN: token,
+    RVC_GPU_URL: "https://dataset.example",
+    RVC_GPU_SERVICE_TOKEN: "dataset-service-token",
+  });
+  assert.equal(response.status, 400);
+  const payload = await response.json();
+  assert.equal(payload.code, undefined);
+  assert.match(payload.error, /فایل‌های گفتار، آواز و مشخصات/);
+});
+
 test("Android training upload preflight allows the independent consent header", async () => {
   const request = new Request("https://worker.example/api/v1/rvc/dataset/pair", {
     method: "OPTIONS",
