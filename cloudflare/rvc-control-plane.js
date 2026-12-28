@@ -48,13 +48,54 @@ export async function handleRvcRequest(request, env, url) {
 
   const expectedMethod = path === "/api/v1/rvc/capabilities" || path === "/api/v1/rvc/models" || path === "/api/v1/rvc/gpu-check"
     ? "GET"
-    : path === "/api/v1/rvc/convert" ? "POST" : null;
+    : ["/api/v1/rvc/convert", "/api/v1/rvc/dataset/pair"].includes(path) ? "POST" : null;
   if (!expectedMethod) return json({ error: "مسیر RVC پیدا نشد." }, 404);
   if (request.method !== expectedMethod) return json({ error: "متد درخواست برای این مسیر پشتیبانی نمی‌شود." }, 405);
 
   const auth = await authenticate(request, env);
   if (auth.error) return auth.error;
   const provider = providerConfig(env);
+
+  if (path === "/api/v1/rvc/dataset/pair") {
+    if (request.headers.get("X-Rayan-Training-Consent") !== "true") {
+      return json({ error: "رضایت مستقل برای ارسال نمونه‌ها و آموزش تأیید نشده است.", code: "TRAINING_CONSENT_REQUIRED" }, 403);
+    }
+    if (!provider) return json({ error: "درگاه خصوصی ذخیره داده آموزشی تنظیم نشده است.", code: "RVC_DATASET_PROVIDER_UNAVAILABLE" }, 503);
+    const length = request.headers.get("Content-Length");
+    if (length && (!/^\\d+$/.test(length) || Number(length) > 52 * 1024 * 1024)) {
+      return json({ error: "حجم جفت صوتی بیش از حد مجاز است.", code: "RVC_DATASET_TOO_LARGE" }, 413);
+    }
+    let form;
+    try { form = await request.formData(); } catch { return json({ error: "فرم جفت صوتی معتبر نیست." }, 400); }
+    const speech = form.get("speech");
+    const singing = form.get("singing");
+    const manifest = form.get("manifest");
+    if (!(speech instanceof File) || !(singing instanceof File) || !(manifest instanceof File)) {
+      return json({ error: "فایل‌های گفتار، آواز و مشخصات آموزشی الزامی هستند." }, 400);
+    }
+    for (const file of [speech, singing]) {
+      if (!file.size || file.size > 25 * 1024 * 1024 || !["audio/wav", "audio/x-wav"].includes(file.type)) {
+        return json({ error: "هر دو برداشت باید WAV معتبر و حداکثر ۲۵ مگابایت باشند.", code: "RVC_DATASET_AUDIO_INVALID" }, 415);
+      }
+    }
+    if (manifest.size > 128 * 1024 || !["application/json", "text/json"].includes(manifest.type)) {
+      return json({ error: "فایل مشخصات آموزشی معتبر نیست." }, 400);
+    }
+    const upstreamForm = new FormData();
+    upstreamForm.set("speech", speech, "speech.wav");
+    upstreamForm.set("singing", singing, "singing.wav");
+    upstreamForm.set("manifest", manifest, "manifest.json");
+    const upstream = await fetch(`${provider.base}/v1/rvc/dataset/pair`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${provider.secret}`, "X-Rayan-Owner-Id": auth.ownerId, Accept: "application/json" },
+      body: upstreamForm,
+      signal: AbortSignal.timeout(120000),
+    });
+    const payload = await upstream.json().catch(() => ({}));
+    if (!upstream.ok) return json({ error: typeof payload.detail === "string" ? payload.detail.slice(0, 240) : "ذخیره خصوصی جفت صوتی ناموفق بود.", code: "RVC_DATASET_UPLOAD_FAILED" }, upstream.status >= 500 ? 502 : upstream.status);
+    if (payload.status !== "stored" || typeof payload.pairId !== "string") return json({ error: "پاسخ ذخیره‌سازی داده آموزشی معتبر نیست." }, 502);
+    return json({ status: "stored", pairId: payload.pairId, dataset: "private" }, 201);
+  }
 
   if (path === "/api/v1/rvc/capabilities" && request.method === "GET") {
     return json({
