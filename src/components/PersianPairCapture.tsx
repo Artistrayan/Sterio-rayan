@@ -106,7 +106,7 @@ function chooseMimeType(): string {
   return ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].find(type => MediaRecorder.isTypeSupported(type)) || '';
 }
 
-export function PersianPairCapture() {
+export function PersianPairCapture({ personalToken }: { personalToken: string }) {
   const [text, setText] = useState('');
   const [consent, setConsent] = useState(false);
   const [consentAt, setConsentAt] = useState<string | null>(null);
@@ -379,7 +379,7 @@ export function PersianPairCapture() {
         retention: 'until_deleted_by_owner',
       };
       const finalManifest = new Blob([JSON.stringify({ ...originalManifest, upload_consent: uploadConsent }, null, 2)], { type: 'application/json' });
-      const result = await uploadRvcTrainingPair({ getPersonalToken: () => localStorage.getItem('rayan_personal_access_token') || '' }, {
+      const result = await uploadRvcTrainingPair({ getPersonalToken: () => personalToken }, {
         speech: speechWav,
         singing: singingWav,
         manifest: finalManifest,
