@@ -237,7 +237,6 @@ export function PersianPairCapture({ personalToken }: { personalToken: string })
           urlsRef.current.push(url);
           const saved = { blob, url, mimeType: blob.type, durationMs };
           setTrainingUploadConsent(false);
-          setUploadedPairId('');
           setManifestBlob(null);
           if (kind === 'speech') {
             setSpeech(old => { if (old?.url) URL.revokeObjectURL(old.url); return saved; });
@@ -426,7 +425,7 @@ export function PersianPairCapture({ personalToken }: { personalToken: string })
   return <section className={card} dir="rtl">
     <div className="flex items-center gap-2 text-[#E8A33D]"><Mic size={17}/><h3 className="text-sm font-semibold text-[#F2F3F5]">ضبط جفت گفتار و آواز فارسی</h3></div>
     <p className="text-xs leading-6 text-[#A4AAB6]">برای آموزش رفتار آواز فارسی، دو برداشت با دقیقاً یک متن لازم است: یک‌بار طبیعی صحبت کن و بار دوم همان متن را بخوان. ضبط‌ها فقط در همین مرورگر می‌مانند و هیچ فایلی آپلود نمی‌شود. هر برداشت حداکثر ۱۰ دقیقه است. هنگام ضبط، صفحه را باز نگه دار و از قفل‌شدن گوشی جلوگیری کن. فایل‌ها به‌صورت خودکار در حافظه محلی همین دستگاه ذخیره می‌شوند و با خروج از این بخش باقی می‌مانند.</p>
-    <textarea disabled={!!recording} value={text} onChange={event => {
+    <textarea disabled={!!recording || !!uploadedPairId} value={text} onChange={event => {
       const next = event.target.value;
       if (normalizePersianText(next) !== normalizePersianText(text)) {
         if (speech?.url) URL.revokeObjectURL(speech.url);
@@ -436,7 +435,7 @@ export function PersianPairCapture({ personalToken }: { personalToken: string })
       }
       setText(next);
     }} rows={3} maxLength={1200} className="w-full rounded-lg border border-white/10 bg-[#15171C] p-3 text-sm text-[#F2F3F5]" placeholder="متن کوتاه فارسی را وارد کن؛ همین متن را ابتدا بگو و سپس آواز بخوان…"/>
-    <label className="flex items-start gap-2 text-xs leading-6 text-[#D8DCE4]"><input type="checkbox" disabled={!!recording} checked={consent} onChange={event => { const checked = event.target.checked; setConsent(checked); setConsentAt(checked ? new Date().toISOString() : null); if (!checked) { setTrainingUploadConsent(false); setManifestBlob(null); setUploadedPairId(''); } }} className="mt-1 accent-[#E8A33D]"/><span className="flex gap-1"><ShieldCheck size={15} className="mt-0.5 shrink-0 text-[#34B87E]"/>تأیید می‌کنم صدا متعلق به خودم است و برای پژوهش شخصی تبدیل گفتار به آواز از آن استفاده می‌کنم.</span></label>
+    <label className="flex items-start gap-2 text-xs leading-6 text-[#D8DCE4]"><input type="checkbox" disabled={!!recording || !!uploadedPairId} checked={consent} onChange={event => { const checked = event.target.checked; setConsent(checked); setConsentAt(checked ? new Date().toISOString() : null); if (!checked) { setTrainingUploadConsent(false); setManifestBlob(null); } }} className="mt-1 accent-[#E8A33D]"/><span className="flex gap-1"><ShieldCheck size={15} className="mt-0.5 shrink-0 text-[#34B87E]"/>تأیید می‌کنم صدا متعلق به خودم است و برای پژوهش شخصی تبدیل گفتار به آواز از آن استفاده می‌کنم.</span></label>
     <div className="grid grid-cols-2 gap-2">
       {(['speech', 'singing'] as const).map(kind => {
         const take = kind === 'speech' ? speech : singing;
@@ -446,7 +445,7 @@ export function PersianPairCapture({ personalToken }: { personalToken: string })
           <p className="text-xs font-semibold">{label}</p>
           {recording === kind
             ? <button onClick={stop} className={`${button} flex w-full items-center justify-center gap-1 bg-[#E05252] text-white`}><Square size={13}/>توقف · {elapsed} ثانیه</button>
-            : <button onClick={() => void start(kind)} disabled={!!recording || !consent || normalizePersianText(text).length < 3} className={`${button} flex w-full items-center justify-center gap-1 bg-[#E8A33D] text-[#0E0F12]`}><Mic size={13}/>شروع ضبط</button>}
+            : <button onClick={() => void start(kind)} disabled={!!recording || !!uploadedPairId || !consent || normalizePersianText(text).length < 3} className={`${button} flex w-full items-center justify-center gap-1 bg-[#E8A33D] text-[#0E0F12]`}><Mic size={13}/>شروع ضبط</button>}
           {take && <><audio controls src={take.url} className="w-full"/><p className="text-[10px] text-[#A4AAB6]">{Math.round(take.durationMs / 1000)} ثانیه · {take.mimeType}</p><button type="button" onClick={() => void shareTake(take, kind)} className="flex w-full items-center justify-center gap-1 rounded-lg border border-white/10 py-2 text-[11px]"><Download size={13}/>ذخیره فایل در گوشی</button>{renderQuality(quality)}</>}
         </div>;
       })}
