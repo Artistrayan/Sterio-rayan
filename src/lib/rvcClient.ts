@@ -86,20 +86,22 @@ export interface RvcTrainingPairResult {
 export async function uploadRvcTrainingPair(auth: RvcAuth, input: {
   speech: Blob;
   singing: Blob;
+  transcript: Blob;
   manifest: Blob;
 }): Promise<RvcTrainingPairResult> {
   for (const [name, blob] of Object.entries(input)) {
     if (!(blob instanceof Blob) || !blob.size) throw new Error(`فایل ${name} خالی است.`);
-    if (name !== "manifest" && !["audio/wav", "audio/x-wav"].includes(blob.type)) {
+    if ((name === "speech" || name === "singing") && !["audio/wav", "audio/x-wav"].includes(blob.type)) {
       throw new Error("هر دو برداشت باید پیش از ارسال به WAV تبدیل شوند.");
     }
   }
-  if (input.speech.size > 25 * 1024 * 1024 || input.singing.size > 25 * 1024 * 1024 || input.manifest.size > 128 * 1024) {
+  if (input.speech.size > 25 * 1024 * 1024 || input.singing.size > 25 * 1024 * 1024 || input.transcript.size > 16 * 1024 || input.manifest.size > 128 * 1024) {
     throw new Error("حجم فایل‌های آموزشی از حد مجاز بیشتر است.");
   }
   const form = new FormData();
   form.set("speech", input.speech, "speech.wav");
   form.set("singing", input.singing, "singing.wav");
+  form.set("transcript", input.transcript, "transcript.txt");
   form.set("manifest", input.manifest, "manifest.json");
   const response = await rvcFetch(auth, "/api/v1/rvc/dataset/pair", {
     method: "POST",
