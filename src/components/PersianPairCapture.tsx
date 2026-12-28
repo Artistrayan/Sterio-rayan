@@ -429,9 +429,13 @@ export function PersianPairCapture({ personalToken }: { personalToken: string })
         },
         upload_consent: uploadConsent,
       }, null, 2)], { type: 'application/json' });
+      const transcriptText = String(originalManifest.text_original || "").trim();
+      if (!transcriptText) throw new Error("متن اصلی برای ساخت فایل متنی خالی است.");
+      const transcriptFile = new Blob([transcriptText + "\\n"], { type: "text/plain;charset=utf-8" });
       const result = await uploadRvcTrainingPair({ getPersonalToken: () => personalToken }, {
         speech: speechWav,
         singing: singingWav,
+        transcript: transcriptFile,
         manifest: finalManifest,
       });
       setCurrentPairUploadedId(result.pairId);
