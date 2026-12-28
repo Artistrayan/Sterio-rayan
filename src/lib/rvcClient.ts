@@ -112,3 +112,11 @@ export async function uploadRvcTrainingPair(auth: RvcAuth, input: {
   }
   return result;
 }
+export async function deleteRvcTrainingPair(auth: RvcAuth, pairId: string): Promise<void> {
+  if (!/^[a-f0-9]{32}$/.test(pairId)) throw new Error("شناسه جفت صوتی معتبر نیست.");
+  const response = await rvcFetch(auth, `/api/v1/rvc/dataset/pair/${pairId}`, { method: "DELETE" });
+  const result = await response.json() as { status?: string; pairId?: string };
+  if (result.status !== "deleted" || result.pairId !== pairId) {
+    throw new Error("تأیید حذف از مخزن خصوصی دریافت نشد.");
+  }
+}
