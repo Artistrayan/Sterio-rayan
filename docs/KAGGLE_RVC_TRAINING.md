@@ -14,7 +14,7 @@ This repository contains a Kaggle notebook at `notebooks/rayan-rvc-training.ipyn
 2. In Kaggle Notebook **Add-ons → Secrets**, add `HF_TOKEN`. It must be a Hugging Face write token with access to the private dataset and model repositories. Never put the token in a notebook cell.
 3. Run the notebook from top to bottom. It fails closed if no GPU is available, the private dataset is empty, there is insufficient singing audio, or either the checkpoint or index is missing.
 4. The notebook uses only `singing.wav` files for RVC training. Speech recordings are not fed into RVC training.
-5. After private model publication, the Hugging Face Space must refresh its model catalog. Confirm that the model appears in the authenticated `/v1/rvc/models` response before conversion.
+5. After private model publication, the notebook restarts the existing Hugging Face Space and polls its authenticated `/v1/rvc/models` catalog. It stops with an error if the new model is not visible; do not use conversion until catalog verification succeeds.
 
 ## Data requirements and privacy
 
