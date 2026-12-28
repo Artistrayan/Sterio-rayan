@@ -418,7 +418,7 @@ export function PersianPairCapture({ personalToken }: { personalToken: string })
       }
       setText(next);
     }} rows={3} maxLength={1200} className="w-full rounded-lg border border-white/10 bg-[#15171C] p-3 text-sm text-[#F2F3F5]" placeholder="متن کوتاه فارسی را وارد کن؛ همین متن را ابتدا بگو و سپس آواز بخوان…"/>
-    <label className="flex items-start gap-2 text-xs leading-6 text-[#D8DCE4]"><input type="checkbox" disabled={!!recording} checked={consent} onChange={event => { const checked = event.target.checked; setConsent(checked); setConsentAt(checked ? new Date().toISOString() : null); }} className="mt-1 accent-[#E8A33D]"/><span className="flex gap-1"><ShieldCheck size={15} className="mt-0.5 shrink-0 text-[#34B87E]"/>تأیید می‌کنم صدا متعلق به خودم است و برای پژوهش شخصی تبدیل گفتار به آواز از آن استفاده می‌کنم.</span></label>
+    <label className="flex items-start gap-2 text-xs leading-6 text-[#D8DCE4]"><input type="checkbox" disabled={!!recording} checked={consent} onChange={event => { const checked = event.target.checked; setConsent(checked); setConsentAt(checked ? new Date().toISOString() : null); if (!checked) { setTrainingUploadConsent(false); setManifestBlob(null); setUploadedPairId(''); } }} className="mt-1 accent-[#E8A33D]"/><span className="flex gap-1"><ShieldCheck size={15} className="mt-0.5 shrink-0 text-[#34B87E]"/>تأیید می‌کنم صدا متعلق به خودم است و برای پژوهش شخصی تبدیل گفتار به آواز از آن استفاده می‌کنم.</span></label>
     <div className="grid grid-cols-2 gap-2">
       {(['speech', 'singing'] as const).map(kind => {
         const take = kind === 'speech' ? speech : singing;
