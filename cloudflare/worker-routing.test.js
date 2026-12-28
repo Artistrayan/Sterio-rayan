@@ -27,7 +27,8 @@ test("production Worker handles browser preflight for RVC routes", async () => {
   });
   const response = await worker.fetch(request, {});
   assert.equal(response.status, 204);
-  assert.equal(response.headers.get("Access-Control-Allow-Methods"), "GET, POST, OPTIONS");
+  assert.equal(response.headers.get("Access-Control-Allow-Methods"), "GET, POST, DELETE, OPTIONS");
+  assert.match(response.headers.get("Access-Control-Allow-Methods"), /DELETE/);
 });
 
 test("production Worker returns 404, not 405, for unknown API GET routes", async () => {
