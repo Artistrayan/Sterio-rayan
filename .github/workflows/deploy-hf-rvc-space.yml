@@ -58,6 +58,14 @@ jobs:
               value="Artistrayan/rayan-stereo-voice",
               description="Private repository containing authorized trained RVC checkpoints",
           )
+          dataset_repo = "Artistrayan/rayan-stereo-dataset"
+          api.create_repo(repo_id=dataset_repo, repo_type="dataset", private=True, exist_ok=True)
+          api.add_space_variable(
+              repo_id=repo_id,
+              key="RVC_DATASET_REPO",
+              value=dataset_repo,
+              description="Private dataset repository for explicitly consented personal RVC recordings",
+          )
           api.upload_folder(
               folder_path="hf-rvc-space",
               repo_id=repo_id,
