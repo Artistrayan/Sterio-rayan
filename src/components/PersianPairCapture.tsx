@@ -11,7 +11,15 @@ type SavedTake = { blob: Blob; url: string; mimeType: string; durationMs: number
 type InspectedTake = AudioQualityMetrics & { report: AudioQualityReport };
 const card = 'rounded-lg border border-white/10 bg-[#0E0F12] p-3 space-y-3';
 const button = 'rounded-lg px-3 py-2 text-xs font-semibold disabled:opacity-40';
-const MAX_RECORDING_MS = 600_000;
+const MAX_RECORDING_MS = 240_000;
+const UPLOADED_PAIRS_KEY = 'rayan_rvc_uploaded_pairs_v1';
+type UploadedPairRecord = { id: string; singingDurationMs: number; uploadedAt: string };
+function loadUploadedPairs(): UploadedPairRecord[] {
+  try {
+    const value = JSON.parse(localStorage.getItem(UPLOADED_PAIRS_KEY) || '[]');
+    return Array.isArray(value) ? value.filter((item): item is UploadedPairRecord => item && /^[a-f0-9]{32}$/.test(item.id) && Number.isFinite(item.singingDurationMs) && item.singingDurationMs > 0 && typeof item.uploadedAt === 'string') : [];
+  } catch { return []; }
+}
 
 interface RayanDownloadBridge {
   saveFile(options: { filename: string; mimeType: string; dataBase64: string }): Promise<{ uri: string; location: string }>;
@@ -36,7 +44,7 @@ async function convertAudioToWav(source: Blob): Promise<Blob> {
   const context = new AudioContext();
   try {
     const audio = await context.decodeAudioData(await source.arrayBuffer());
-    const channels = Math.max(1, Math.min(2, audio.numberOfChannels));
+    const channels = 1;
     const frames = audio.length;
     const bytesPerSample = 2;
     const dataBytes = frames * channels * bytesPerSample;
@@ -58,14 +66,13 @@ async function convertAudioToWav(source: Blob): Promise<Blob> {
     view.setUint16(34, 16, true);
     writeText(36, 'data');
     view.setUint32(40, dataBytes, true);
-    const channelData = Array.from({ length: channels }, (_, index) => audio.getChannelData(index));
+    const channelData = Array.from({ length: audio.numberOfChannels }, (_, index) => audio.getChannelData(index));
     let offset = 44;
     for (let frame = 0; frame < frames; frame++) {
-      for (let channel = 0; channel < channels; channel++) {
-        const sample = Math.max(-1, Math.min(1, channelData[channel][frame]));
-        view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
-        offset += bytesPerSample;
-      }
+      const mixed = channelData.reduce((sum, channel) => sum + channel[frame], 0) / channelData.length;
+      const sample = Math.max(-1, Math.min(1, mixed));
+      view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+      offset += bytesPerSample;
     }
     return new Blob([buffer], { type: 'audio/wav' });
   } finally {
@@ -112,7 +119,8 @@ export function PersianPairCapture({ personalToken }: { personalToken: string })
   const [consentAt, setConsentAt] = useState<string | null>(null);
   const [trainingUploadConsent, setTrainingUploadConsent] = useState(false);
   const [uploadingPair, setUploadingPair] = useState(false);
-  const [uploadedPairId, setUploadedPairId] = useState('');
+  const [uploadedPairs, setUploadedPairs] = useState<UploadedPairRecord[]>(loadUploadedPairs);
+  const [currentPairUploadedId, setCurrentPairUploadedId] = useState('');
   const [recording, setRecording] = useState<TakeKind | null>(null);
   const [speech, setSpeech] = useState<SavedTake | null>(null);
   const [singing, setSinging] = useState<SavedTake | null>(null);
@@ -156,6 +164,10 @@ export function PersianPairCapture({ personalToken }: { personalToken: string })
     }).finally(() => { if (alive) setStorageReady(true); });
     return () => { alive = false; };
   }, []);
+
+  useEffect(() => {
+    try { localStorage.setItem(UPLOADED_PAIRS_KEY, JSON.stringify(uploadedPairs)); } catch { setError('ذخیره فهرست ارسال‌های خصوصی در حافظه محلی ناموفق بود.'); }
+  }, [uploadedPairs]);
 
   useEffect(() => {
     if (!storageReady) return;
@@ -359,7 +371,7 @@ export function PersianPairCapture({ personalToken }: { personalToken: string })
       setError('ابتدا هر دو برداشت و فایل مشخصات را آماده کن و رضایت مستقل ارسال برای آموزش را فعال کن.');
       return;
     }
-    if (uploadedPairId) {
+    if (currentPairUploadedId) {
       setNotice('این جفت صوتی قبلاً در مخزن خصوصی ثبت شده است.');
       return;
     }
@@ -383,8 +395,9 @@ export function PersianPairCapture({ personalToken }: { personalToken: string })
         singing: singingWav,
         manifest: finalManifest,
       });
-      setUploadedPairId(result.pairId);
-      setNotice('جفت صوتی با موفقیت در مخزن خصوصی ذخیره شد. آموزش هنوز اجرا نشده است. شناسه: ' + result.pairId);
+      setCurrentPairUploadedId(result.pairId);
+      setUploadedPairs(previous => [...previous.filter(item => item.id !== result.pairId), { id: result.pairId, singingDurationMs: singing.durationMs, uploadedAt: new Date().toISOString() }]);
+      setNotice('جفت صوتی در مخزن خصوصی ذخیره شد. آموزش هنوز اجرا نشده است.');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'ارسال امن جفت صوتی ناموفق بود.');
     } finally {
@@ -392,17 +405,18 @@ export function PersianPairCapture({ personalToken }: { personalToken: string })
     }
   };
 
-  const deleteUploadedPair = async () => {
-    if (!uploadedPairId) return;
+  const deleteUploadedPair = async (pairId: string) => {
+    if (!pairId) return;
     setUploadingPair(true);
     setError('');
     setNotice('');
     try {
-      await deleteRvcTrainingPair({ getPersonalToken: () => personalToken }, uploadedPairId);
-      setUploadedPairId('');
+      await deleteRvcTrainingPair({ getPersonalToken: () => personalToken }, pairId);
+      setUploadedPairs(previous => previous.filter(item => item.id !== pairId));
+      setCurrentPairUploadedId(current => current === pairId ? '' : current);
       setTrainingUploadConsent(false);
       setManifestBlob(null);
-      setNotice('جفت صوتی از مخزن خصوصی حذف شد. نسخه محلی ضبط‌ها همچنان روی همین دستگاه باقی می‌ماند.');
+      setNotice('جفت صوتی از مخزن خصوصی حذف شد. نسخه محلی برداشت فعلی روی دستگاه باقی می‌ماند.');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'حذف جفت صوتی از مخزن خصوصی ناموفق بود.');
     } finally {
@@ -425,17 +439,17 @@ export function PersianPairCapture({ personalToken }: { personalToken: string })
   return <section className={card} dir="rtl">
     <div className="flex items-center gap-2 text-[#E8A33D]"><Mic size={17}/><h3 className="text-sm font-semibold text-[#F2F3F5]">ضبط جفت گفتار و آواز فارسی</h3></div>
     <p className="text-xs leading-6 text-[#A4AAB6]">برای آموزش رفتار آواز فارسی، دو برداشت با دقیقاً یک متن لازم است: یک‌بار طبیعی صحبت کن و بار دوم همان متن را بخوان. ضبط‌ها فقط در همین مرورگر می‌مانند و هیچ فایلی آپلود نمی‌شود. هر برداشت حداکثر ۱۰ دقیقه است. هنگام ضبط، صفحه را باز نگه دار و از قفل‌شدن گوشی جلوگیری کن. فایل‌ها به‌صورت خودکار در حافظه محلی همین دستگاه ذخیره می‌شوند و با خروج از این بخش باقی می‌مانند.</p>
-    <textarea disabled={!!recording || !!uploadedPairId} value={text} onChange={event => {
+    <textarea disabled={!!recording} value={text} onChange={event => {
       const next = event.target.value;
       if (normalizePersianText(next) !== normalizePersianText(text)) {
         if (speech?.url) URL.revokeObjectURL(speech.url);
         if (singing?.url) URL.revokeObjectURL(singing.url);
-        setSpeech(null); setSinging(null); setSpeechQuality(null); setSingingQuality(null); setManifestBlob(null); setTrainingUploadConsent(false); setUploadedPairId(''); setManifestUrl(previous => { if (previous) URL.revokeObjectURL(previous); return ''; });
+        setSpeech(null); setSinging(null); setSpeechQuality(null); setSingingQuality(null); setManifestBlob(null); setTrainingUploadConsent(false); setCurrentPairUploadedId(''); setManifestUrl(previous => { if (previous) URL.revokeObjectURL(previous); return ''; });
         void clearPersistedPairCapture().catch(() => setError('پاک‌سازی برداشت‌های قبلی از حافظه محلی ناموفق بود.'));
       }
       setText(next);
     }} rows={3} maxLength={1200} className="w-full rounded-lg border border-white/10 bg-[#15171C] p-3 text-sm text-[#F2F3F5]" placeholder="متن کوتاه فارسی را وارد کن؛ همین متن را ابتدا بگو و سپس آواز بخوان…"/>
-    <label className="flex items-start gap-2 text-xs leading-6 text-[#D8DCE4]"><input type="checkbox" disabled={!!recording || !!uploadedPairId} checked={consent} onChange={event => { const checked = event.target.checked; setConsent(checked); setConsentAt(checked ? new Date().toISOString() : null); if (!checked) { setTrainingUploadConsent(false); setManifestBlob(null); } }} className="mt-1 accent-[#E8A33D]"/><span className="flex gap-1"><ShieldCheck size={15} className="mt-0.5 shrink-0 text-[#34B87E]"/>تأیید می‌کنم صدا متعلق به خودم است و برای پژوهش شخصی تبدیل گفتار به آواز از آن استفاده می‌کنم.</span></label>
+    <label className="flex items-start gap-2 text-xs leading-6 text-[#D8DCE4]"><input type="checkbox" disabled={!!recording} checked={consent} onChange={event => { const checked = event.target.checked; setConsent(checked); setConsentAt(checked ? new Date().toISOString() : null); if (!checked) { setTrainingUploadConsent(false); setManifestBlob(null); } }} className="mt-1 accent-[#E8A33D]"/><span className="flex gap-1"><ShieldCheck size={15} className="mt-0.5 shrink-0 text-[#34B87E]"/>تأیید می‌کنم صدا متعلق به خودم است و برای پژوهش شخصی تبدیل گفتار به آواز از آن استفاده می‌کنم.</span></label>
     <div className="grid grid-cols-2 gap-2">
       {(['speech', 'singing'] as const).map(kind => {
         const take = kind === 'speech' ? speech : singing;
@@ -445,7 +459,7 @@ export function PersianPairCapture({ personalToken }: { personalToken: string })
           <p className="text-xs font-semibold">{label}</p>
           {recording === kind
             ? <button onClick={stop} className={`${button} flex w-full items-center justify-center gap-1 bg-[#E05252] text-white`}><Square size={13}/>توقف · {elapsed} ثانیه</button>
-            : <button onClick={() => void start(kind)} disabled={!!recording || !!uploadedPairId || !consent || normalizePersianText(text).length < 3} className={`${button} flex w-full items-center justify-center gap-1 bg-[#E8A33D] text-[#0E0F12]`}><Mic size={13}/>شروع ضبط</button>}
+            : <button onClick={() => void start(kind)} disabled={!!recording || !consent || normalizePersianText(text).length < 3} className={`${button} flex w-full items-center justify-center gap-1 bg-[#E8A33D] text-[#0E0F12]`}><Mic size={13}/>شروع ضبط</button>}
           {take && <><audio controls src={take.url} className="w-full"/><p className="text-[10px] text-[#A4AAB6]">{Math.round(take.durationMs / 1000)} ثانیه · {take.mimeType}</p><button type="button" onClick={() => void shareTake(take, kind)} className="flex w-full items-center justify-center gap-1 rounded-lg border border-white/10 py-2 text-[11px]"><Download size={13}/>ذخیره فایل در گوشی</button>{renderQuality(quality)}</>}
         </div>;
       })}
@@ -454,9 +468,9 @@ export function PersianPairCapture({ personalToken }: { personalToken: string })
       {speechQuality!.report.passed && singingQuality!.report.passed ? 'هر دو فایل از آزمون‌های عددی اولیه عبور کرده‌اند؛ بازبینی شنیداری هنوز لازم است.' : 'حداقل یکی از فایل‌ها از آزمون کیفیت عبور نکرده است؛ نتیجه در JSON ثبت می‌شود.'}
     </p>}
     <button onClick={() => void downloadManifest()} disabled={!speech || !singing || !!recording || !consentAt} className="w-full rounded-lg border border-[#34B87E]/40 px-3 py-2.5 text-xs font-semibold text-[#34B87E] disabled:opacity-40">آماده‌سازی فایل مشخصات جفت صوتی (JSON)</button>
-    <label className="flex items-start gap-2 text-xs leading-6 text-[#D8DCE4]"><input type="checkbox" checked={trainingUploadConsent} disabled={uploadingPair || !!uploadedPairId} onChange={event => setTrainingUploadConsent(event.target.checked)} className="mt-1 accent-[#E8A33D]"/><span>اجازه می‌دهم این دو فایل صوتی برای آموزش مدل صدای شخصی من به مخزن خصوصی رایان ارسال و نگهداری شوند. این اجازه جدا از رضایت ضبط است.</span></label>
-    <button type="button" onClick={() => void uploadTrainingPair()} disabled={!speech || !singing || !manifestBlob || !trainingUploadConsent || uploadingPair || !!uploadedPairId || !!recording} className="w-full rounded-lg bg-[#E8A33D] px-3 py-3 text-xs font-semibold text-[#0E0F12] disabled:opacity-40">{uploadingPair ? 'در حال تبدیل و ارسال امن…' : uploadedPairId ? 'جفت صوتی در مخزن خصوصی ثبت شد' : 'ارسال به مخزن خصوصی برای آموزش'}</button>
-    {uploadedPairId && <button type="button" onClick={() => void deleteUploadedPair()} disabled={uploadingPair} className="w-full rounded-lg border border-[#E05252]/40 px-3 py-2.5 text-xs font-semibold text-[#F4A6A6] disabled:opacity-40">{uploadingPair ? 'در حال حذف…' : 'حذف جفت صوتی از مخزن خصوصی'}</button>}
+    <label className="flex items-start gap-2 text-xs leading-6 text-[#D8DCE4]"><input type="checkbox" checked={trainingUploadConsent} disabled={uploadingPair || !!currentPairUploadedId} onChange={event => setTrainingUploadConsent(event.target.checked)} className="mt-1 accent-[#E8A33D]"/><span>اجازه می‌دهم این دو فایل صوتی برای آموزش مدل صدای شخصی من به مخزن خصوصی رایان ارسال و نگهداری شوند. این اجازه جدا از رضایت ضبط است.</span></label>
+    <button type="button" onClick={() => void uploadTrainingPair()} disabled={!speech || !singing || !manifestBlob || !trainingUploadConsent || uploadingPair || !!currentPairUploadedId || !!recording} className="w-full rounded-lg bg-[#E8A33D] px-3 py-3 text-xs font-semibold text-[#0E0F12] disabled:opacity-40">{uploadingPair ? 'در حال تبدیل و ارسال امن…' : currentPairUploadedId ? 'این جفت صوتی ارسال شده' : 'ارسال به مخزن خصوصی برای آموزش'}</button>
+    {uploadedPairs.length > 0 && <div className="space-y-2 rounded-lg border border-white/10 bg-[#15171C] p-3"><p className="text-xs font-semibold text-[#D8DCE4]">نمونه‌های خصوصی · {uploadedPairs.length} جفت · {(uploadedPairs.reduce((sum, item) => sum + item.singingDurationMs, 0) / 60000).toFixed(1)} دقیقه آواز</p>{uploadedPairs.map(item => <div key={item.id} className="flex items-center justify-between gap-2 text-[11px] text-[#A4AAB6]"><span>{(item.singingDurationMs / 60000).toFixed(1)} دقیقه آواز · {item.id.slice(0, 8)}</span><button type="button" onClick={() => void deleteUploadedPair(item.id)} disabled={uploadingPair} className="rounded border border-[#E05252]/40 px-2 py-1 text-[#F4A6A6] disabled:opacity-40">حذف</button></div>)}</div>}
     {manifestUrl && <><button type="button" onClick={() => { if (!manifestBlob) return; setError(''); setNotice(''); void saveOrShareAudioFile(manifestBlob, 'rayan-persian-pair-manifest.json', 'مشخصات جفت صوتی رایان').then(setNotice).catch(cause => setError(cause instanceof Error ? cause.message : 'ذخیره فایل JSON انجام نشد.')); }} className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#34B87E]/10 px-3 py-3 text-xs font-semibold text-[#34B87E]"><Download size={15}/>ذخیره فایل JSON در گوشی</button><a href={manifestUrl} download="rayan-persian-pair-manifest.json" className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#34B87E]/30 px-3 py-2 text-xs font-semibold text-[#34B87E]">دریافت مستقیم JSON (مرورگر)</a></>}
     <p className="text-[10px] leading-5 text-[#A4AAB6]">آزمون‌ها شامل مدت، نرخ نمونه‌برداری، تک‌کاناله‌بودن، شدت سیگنال، کلیپ‌شدن و نسبت سکوت‌اند. عبور از آزمون عددی به‌تنهایی به معنی تأیید کیفیت شنیداری یا آماده‌بودن برای آموزش نیست.</p>
     {notice && <p role="status" className="text-xs leading-5 text-[#34B87E]">{notice}</p>}
