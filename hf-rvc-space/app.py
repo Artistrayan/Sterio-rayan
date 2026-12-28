@@ -191,6 +191,8 @@ def upload_training_pair(
             raise ValueError("Unsupported manifest version")
         if manifest_data.get("consent", {}).get("rights_basis") != "self-recorded":
             raise ValueError("Dataset accepts self-recorded voice only")
+        if manifest_data.get("pair_quality", {}).get("passed") is not True:
+            raise ValueError("Both audio takes must pass the recording quality gate")
         if manifest_data.get("upload_consent", {}).get("confirmed") is not True or manifest_data.get("upload_consent", {}).get("purpose") != "private-rvc-model-training":
             raise ValueError("Explicit private model-training upload consent is required")
         for audio_bytes in (speech_bytes, singing_bytes):
