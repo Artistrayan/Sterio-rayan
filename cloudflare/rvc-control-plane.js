@@ -100,12 +100,23 @@ export async function handleRvcRequest(request, env, url) {
     upstreamForm.set("speech", speech, "speech.wav");
     upstreamForm.set("singing", singing, "singing.wav");
     upstreamForm.set("manifest", manifest, "manifest.json");
-    const upstream = await fetch(`${provider.base}/v1/rvc/dataset/pair`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${provider.secret}`, "X-Rayan-Owner-Id": auth.ownerId, Accept: "application/json" },
-      body: upstreamForm,
-      signal: AbortSignal.timeout(120000),
-    });
+    let upstream;
+    try {
+      upstream = await fetch(`${provider.base}/v1/rvc/dataset/pair`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${provider.secret}`, "X-Rayan-Owner-Id": auth.ownerId, Accept: "application/json" },
+        body: upstreamForm,
+        signal: AbortSignal.timeout(120000),
+      });
+    } catch (error) {
+      const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+      return json({
+        error: timedOut
+          ? "ارتباط با مخزن خصوصی بیش از زمان مجاز طول کشید. فایل‌های محلی حفظ شده‌اند؛ کمی بعد دوباره تلاش کن."
+          : "اتصال Worker به مخزن خصوصی برقرار نشد. فایل‌های محلی حفظ شده‌اند؛ وضعیت سرویس مخزن باید بررسی شود.",
+        code: timedOut ? "RVC_DATASET_UPSTREAM_TIMEOUT" : "RVC_DATASET_UPSTREAM_UNREACHABLE",
+      }, timedOut ? 504 : 502);
+    }
     const payload = await upstream.json().catch(() => ({}));
     if (!upstream.ok) return json({ error: typeof payload.detail === "string" ? payload.detail.slice(0, 240) : "ذخیره خصوصی جفت صوتی ناموفق بود.", code: "RVC_DATASET_UPLOAD_FAILED" }, upstream.status >= 500 ? 502 : upstream.status);
     if (payload.status !== "stored" || typeof payload.pairId !== "string") return json({ error: "پاسخ ذخیره‌سازی داده آموزشی معتبر نیست." }, 502);
