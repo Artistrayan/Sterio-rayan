@@ -4,7 +4,7 @@ import { normalizePersianText } from '../lib/persianText';
 import { clearPersistedPairCapture, loadPersistedPairCapture, savePersistedPairCapture } from '../audio/persianPairStorage';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { assessAudioQuality, AUDIO_QUALITY_ISSUE_LABELS, type AudioQualityMetrics, type AudioQualityReport } from '../lib/audioQuality';
-import { uploadRvcTrainingPair } from '../lib/rvcClient';
+import { deleteRvcTrainingPair, uploadRvcTrainingPair } from '../lib/rvcClient';
 
 type TakeKind = 'speech' | 'singing';
 type SavedTake = { blob: Blob; url: string; mimeType: string; durationMs: number };
@@ -393,6 +393,24 @@ export function PersianPairCapture({ personalToken }: { personalToken: string })
     }
   };
 
+  const deleteUploadedPair = async () => {
+    if (!uploadedPairId) return;
+    setUploadingPair(true);
+    setError('');
+    setNotice('');
+    try {
+      await deleteRvcTrainingPair({ getPersonalToken: () => personalToken }, uploadedPairId);
+      setUploadedPairId('');
+      setTrainingUploadConsent(false);
+      setManifestBlob(null);
+      setNotice('جفت صوتی از مخزن خصوصی حذف شد. نسخه محلی ضبط‌ها همچنان روی همین دستگاه باقی می‌ماند.');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'حذف جفت صوتی از مخزن خصوصی ناموفق بود.');
+    } finally {
+      setUploadingPair(false);
+    }
+  };
+
   const renderQuality = (quality: InspectedTake | null) => {
     if (!quality) return <p className="text-[10px] text-[#A4AAB6]">در انتظار تحلیل کیفیت…</p>;
     return <div className="space-y-1">
@@ -439,6 +457,7 @@ export function PersianPairCapture({ personalToken }: { personalToken: string })
     <button onClick={() => void downloadManifest()} disabled={!speech || !singing || !!recording || !consentAt} className="w-full rounded-lg border border-[#34B87E]/40 px-3 py-2.5 text-xs font-semibold text-[#34B87E] disabled:opacity-40">آماده‌سازی فایل مشخصات جفت صوتی (JSON)</button>
     <label className="flex items-start gap-2 text-xs leading-6 text-[#D8DCE4]"><input type="checkbox" checked={trainingUploadConsent} disabled={uploadingPair || !!uploadedPairId} onChange={event => setTrainingUploadConsent(event.target.checked)} className="mt-1 accent-[#E8A33D]"/><span>اجازه می‌دهم این دو فایل صوتی برای آموزش مدل صدای شخصی من به مخزن خصوصی رایان ارسال و نگهداری شوند. این اجازه جدا از رضایت ضبط است.</span></label>
     <button type="button" onClick={() => void uploadTrainingPair()} disabled={!speech || !singing || !manifestBlob || !trainingUploadConsent || uploadingPair || !!uploadedPairId || !!recording} className="w-full rounded-lg bg-[#E8A33D] px-3 py-3 text-xs font-semibold text-[#0E0F12] disabled:opacity-40">{uploadingPair ? 'در حال تبدیل و ارسال امن…' : uploadedPairId ? 'جفت صوتی در مخزن خصوصی ثبت شد' : 'ارسال به مخزن خصوصی برای آموزش'}</button>
+    {uploadedPairId && <button type="button" onClick={() => void deleteUploadedPair()} disabled={uploadingPair} className="w-full rounded-lg border border-[#E05252]/40 px-3 py-2.5 text-xs font-semibold text-[#F4A6A6] disabled:opacity-40">{uploadingPair ? 'در حال حذف…' : 'حذف جفت صوتی از مخزن خصوصی'}</button>}
     {manifestUrl && <><button type="button" onClick={() => { if (!manifestBlob) return; setError(''); setNotice(''); void saveOrShareAudioFile(manifestBlob, 'rayan-persian-pair-manifest.json', 'مشخصات جفت صوتی رایان').then(setNotice).catch(cause => setError(cause instanceof Error ? cause.message : 'ذخیره فایل JSON انجام نشد.')); }} className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#34B87E]/10 px-3 py-3 text-xs font-semibold text-[#34B87E]"><Download size={15}/>ذخیره فایل JSON در گوشی</button><a href={manifestUrl} download="rayan-persian-pair-manifest.json" className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#34B87E]/30 px-3 py-2 text-xs font-semibold text-[#34B87E]">دریافت مستقیم JSON (مرورگر)</a></>}
     <p className="text-[10px] leading-5 text-[#A4AAB6]">آزمون‌ها شامل مدت، نرخ نمونه‌برداری، تک‌کاناله‌بودن، شدت سیگنال، کلیپ‌شدن و نسبت سکوت‌اند. عبور از آزمون عددی به‌تنهایی به معنی تأیید کیفیت شنیداری یا آماده‌بودن برای آموزش نیست.</p>
     {notice && <p role="status" className="text-xs leading-5 text-[#34B87E]">{notice}</p>}
