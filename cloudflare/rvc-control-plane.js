@@ -46,7 +46,7 @@ export async function handleRvcRequest(request, env, url) {
   if (!path.startsWith("/api/v1/rvc/")) return null;
   if (request.method === "OPTIONS") return new Response(null, { status: 204 });
 
-  const deletePairMatch = path.match(/^\\/api\\/v1\\/rvc\\/dataset\\/pair\\/([a-f0-9]{32})$/);
+  const deletePairMatch = path.match(new RegExp("^/api/v1/rvc/dataset/pair/([a-f0-9]{32})$"));
   const expectedMethod = path === "/api/v1/rvc/capabilities" || path === "/api/v1/rvc/models" || path === "/api/v1/rvc/gpu-check"
     ? "GET"
     : ["/api/v1/rvc/convert", "/api/v1/rvc/dataset/pair"].includes(path) ? "POST"
