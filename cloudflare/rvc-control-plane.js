@@ -77,7 +77,7 @@ export async function handleRvcRequest(request, env, url) {
     }
     if (!provider) return json({ error: "درگاه خصوصی ذخیره داده آموزشی تنظیم نشده است.", code: "RVC_DATASET_PROVIDER_UNAVAILABLE" }, 503);
     const length = request.headers.get("Content-Length");
-    if (length && (!/^\\d+$/.test(length) || Number(length) > 52 * 1024 * 1024)) {
+    if (length && (!/^\\d+$/.test(length) || Number(length) > 60 * 1024 * 1024)) {
       return json({ error: "حجم جفت صوتی بیش از حد مجاز است.", code: "RVC_DATASET_TOO_LARGE" }, 413);
     }
     let form;
