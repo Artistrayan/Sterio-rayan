@@ -1,3 +1,5 @@
+import io
+import json
 import os
 import re
 import secrets
@@ -15,10 +17,11 @@ import soundfile as sf
 from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
-from huggingface_hub import snapshot_download
+from huggingface_hub import CommitOperationAdd, HfApi, snapshot_download
 from infer_rvc_python import BaseLoader
 
 MODEL_REPO = os.environ.get("RVC_MODEL_REPO", "").strip()
+DATASET_REPO = os.environ.get("RVC_DATASET_REPO", "").strip()
 HF_TOKEN = os.environ.get("HF_TOKEN", "").strip()
 MODEL_ROOT = Path("/tmp/rayan-rvc-models")
 MAX_INPUT = 30 * 1024 * 1024
@@ -161,6 +164,66 @@ def gpu_check(authorization: Optional[str] = Header(default=None)):
     except Exception as exc:
         # Do not expose internal paths, tokens, or full provider tracebacks.
         raise HTTPException(503, "ZeroGPU probe failed: " + type(exc).__name__) from exc
+
+
+@api.post("/v1/rvc/dataset/pair")
+def upload_training_pair(
+    speech: UploadFile = File(...),
+    singing: UploadFile = File(...),
+    manifest: UploadFile = File(...),
+    authorization: Optional[str] = Header(default=None),
+):
+    _authorized(authorization)
+    if not DATASET_REPO:
+        raise HTTPException(503, "Private training dataset repository is not configured.")
+    speech_bytes = speech.file.read(25 * 1024 * 1024 + 1)
+    singing_bytes = singing.file.read(25 * 1024 * 1024 + 1)
+    manifest_bytes = manifest.file.read(128 * 1024 + 1)
+    if not speech_bytes or not singing_bytes or len(speech_bytes) > 25 * 1024 * 1024 or len(singing_bytes) > 25 * 1024 * 1024:
+        raise HTTPException(413, "Each WAV take must be non-empty and at most 25 MiB.")
+    if len(manifest_bytes) > 128 * 1024:
+        raise HTTPException(413, "Training manifest exceeds the size limit.")
+    if speech.content_type not in {"audio/wav", "audio/x-wav"} or singing.content_type not in {"audio/wav", "audio/x-wav"}:
+        raise HTTPException(415, "Both recordings must be WAV audio.")
+    try:
+        manifest_data = json.loads(manifest_bytes.decode("utf-8"))
+        if manifest_data.get("schema_version") not in {"1.1.0", "1.2.0"}:
+            raise ValueError("Unsupported manifest version")
+        if manifest_data.get("consent", {}).get("rights_basis") != "self-recorded":
+            raise ValueError("Dataset accepts self-recorded voice only")
+        for audio_bytes in (speech_bytes, singing_bytes):
+            info = sf.info(io.BytesIO(audio_bytes))
+            if info.frames <= 0 or not 16000 <= info.samplerate <= 48000 or info.channels not in {1, 2}:
+                raise ValueError("Audio properties outside supported range")
+            if info.duration > 1800:
+                raise ValueError("Recording exceeds 30 minutes")
+    except Exception as exc:
+        raise HTTPException(400, "WAV audio or training manifest failed validation.") from exc
+
+    pair_id = uuid.uuid4().hex
+    prefix = f"pairs/{pair_id}"
+    manifest_data["pair_id"] = pair_id
+    manifest_data["processing"] = {
+        "upload": "stored_in_private_dataset",
+        "training": "not_started",
+        "uploaded_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
+    }
+    manifest_data["recordings"] = manifest_data.get("recordings", {})
+    api_client = HfApi(token=HF_TOKEN)
+    try:
+        api_client.create_commit(
+            repo_id=DATASET_REPO,
+            repo_type="dataset",
+            commit_message=f"Add consented personal RVC training pair {pair_id}",
+            operations=[
+                CommitOperationAdd(path_in_repo=f"{prefix}/speech.wav", path_or_fileobj=io.BytesIO(speech_bytes)),
+                CommitOperationAdd(path_in_repo=f"{prefix}/singing.wav", path_or_fileobj=io.BytesIO(singing_bytes)),
+                CommitOperationAdd(path_in_repo=f"{prefix}/manifest.json", path_or_fileobj=io.BytesIO(json.dumps(manifest_data, ensure_ascii=False, indent=2).encode("utf-8"))),
+            ],
+        )
+    except Exception as exc:
+        raise HTTPException(502, "Private dataset commit failed: " + type(exc).__name__) from exc
+    return {"status": "stored", "pairId": pair_id, "dataset": "private"}
 
 
 @api.get("/v1/rvc/models")
