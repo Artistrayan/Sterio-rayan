@@ -170,6 +170,7 @@ def gpu_check(authorization: Optional[str] = Header(default=None)):
 def upload_training_pair(
     speech: UploadFile = File(...),
     singing: UploadFile = File(...),
+    transcript: UploadFile = File(...),
     manifest: UploadFile = File(...),
     authorization: Optional[str] = Header(default=None),
 ):
@@ -178,9 +179,14 @@ def upload_training_pair(
         raise HTTPException(503, "Private training dataset repository is not configured.")
     speech_bytes = speech.file.read(25 * 1024 * 1024 + 1)
     singing_bytes = singing.file.read(25 * 1024 * 1024 + 1)
+    transcript_bytes = transcript.file.read(16 * 1024 + 1)
     manifest_bytes = manifest.file.read(128 * 1024 + 1)
     if not speech_bytes or not singing_bytes or len(speech_bytes) > 25 * 1024 * 1024 or len(singing_bytes) > 25 * 1024 * 1024:
         raise HTTPException(413, "Each WAV take must be non-empty and at most 25 MiB.")
+    if not transcript_bytes or len(transcript_bytes) > 16 * 1024:
+        raise HTTPException(413, "Transcript must be non-empty and at most 16 KiB.")
+    if transcript.content_type not in {"text/plain", "text/plain;charset=utf-8"}:
+        raise HTTPException(415, "Transcript must be a UTF-8 plain-text file.")
     if len(manifest_bytes) > 128 * 1024:
         raise HTTPException(413, "Training manifest exceeds the size limit.")
     if speech.content_type not in {"audio/wav", "audio/x-wav"} or singing.content_type not in {"audio/wav", "audio/x-wav"}:
@@ -189,6 +195,9 @@ def upload_training_pair(
         manifest_data = json.loads(manifest_bytes.decode("utf-8"))
         if manifest_data.get("schema_version") not in {"1.1.0", "1.2.0"}:
             raise ValueError("Unsupported manifest version")
+        transcript_text = transcript_bytes.decode("utf-8").strip()
+        if not transcript_text or transcript_text != str(manifest_data.get("text_original", "")).strip():
+            raise ValueError("Transcript does not match the original manifest text")
         if manifest_data.get("consent", {}).get("rights_basis") != "self-recorded":
             raise ValueError("Dataset accepts self-recorded voice only")
         if manifest_data.get("pair_quality", {}).get("passed") is not True:
@@ -222,6 +231,7 @@ def upload_training_pair(
             operations=[
                 CommitOperationAdd(path_in_repo=f"{prefix}/speech.wav", path_or_fileobj=io.BytesIO(speech_bytes)),
                 CommitOperationAdd(path_in_repo=f"{prefix}/singing.wav", path_or_fileobj=io.BytesIO(singing_bytes)),
+                CommitOperationAdd(path_in_repo=f"{prefix}/transcript.txt", path_or_fileobj=io.BytesIO(transcript_bytes)),
                 CommitOperationAdd(path_in_repo=f"{prefix}/manifest.json", path_or_fileobj=io.BytesIO(json.dumps(manifest_data, ensure_ascii=False, indent=2).encode("utf-8"))),
             ],
         )
