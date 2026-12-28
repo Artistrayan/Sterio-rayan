@@ -46,15 +46,30 @@ export async function handleRvcRequest(request, env, url) {
   if (!path.startsWith("/api/v1/rvc/")) return null;
   if (request.method === "OPTIONS") return new Response(null, { status: 204 });
 
+  const deletePairMatch = path.match(/^\\/api\\/v1\\/rvc\\/dataset\\/pair\\/([a-f0-9]{32})$/);
   const expectedMethod = path === "/api/v1/rvc/capabilities" || path === "/api/v1/rvc/models" || path === "/api/v1/rvc/gpu-check"
     ? "GET"
-    : ["/api/v1/rvc/convert", "/api/v1/rvc/dataset/pair"].includes(path) ? "POST" : null;
+    : ["/api/v1/rvc/convert", "/api/v1/rvc/dataset/pair"].includes(path) ? "POST"
+    : deletePairMatch ? "DELETE" : null;
   if (!expectedMethod) return json({ error: "مسیر RVC پیدا نشد." }, 404);
   if (request.method !== expectedMethod) return json({ error: "متد درخواست برای این مسیر پشتیبانی نمی‌شود." }, 405);
 
   const auth = await authenticate(request, env);
   if (auth.error) return auth.error;
   const provider = providerConfig(env);
+
+  if (deletePairMatch) {
+    if (!provider) return json({ error: "درگاه خصوصی ذخیره داده آموزشی تنظیم نشده است.", code: "RVC_DATASET_PROVIDER_UNAVAILABLE" }, 503);
+    const upstream = await fetch(`${provider.base}/v1/rvc/dataset/pair/${deletePairMatch[1]}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${provider.secret}`, "X-Rayan-Owner-Id": auth.ownerId, Accept: "application/json" },
+      signal: AbortSignal.timeout(60000),
+    });
+    const payload = await upstream.json().catch(() => ({}));
+    if (!upstream.ok) return json({ error: typeof payload.detail === "string" ? payload.detail.slice(0, 240) : "حذف جفت صوتی ناموفق بود.", code: "RVC_DATASET_DELETE_FAILED" }, upstream.status >= 500 ? 502 : upstream.status);
+    if (payload.status !== "deleted" || payload.pairId !== deletePairMatch[1]) return json({ error: "پاسخ حذف داده آموزشی معتبر نیست." }, 502);
+    return json({ status: "deleted", pairId: payload.pairId });
+  }
 
   if (path === "/api/v1/rvc/dataset/pair") {
     if (request.headers.get("X-Rayan-Training-Consent") !== "true") {
