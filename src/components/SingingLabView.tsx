@@ -226,7 +226,7 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
     <header className="space-y-2">
       <div className="flex items-center gap-2 text-[#E8A33D]"><Music2 size={22}/><h1 className="text-lg font-bold text-[#F2F3F5]">آزمایشگاه ضبط صدای فارسی</h1></div>
     </header>
-    <PersianPairCapture />
+    <PersianPairCapture personalToken={personalToken} />
     <section className={panel}>
       <div className="flex items-center gap-2 text-[#E8A33D]"><ShieldCheck size={20}/><h2 className="font-semibold text-[#F2F3F5]">اتصال قابلیت‌های ابری (اختیاری برای ضبط)</h2></div>
       <input type="password" autoComplete="off" value={tokenDraft} onChange={e=>setTokenDraft(e.target.value)} placeholder="کلید دسترسی شخصی" className={field} dir="ltr"/>
@@ -244,7 +244,7 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
       </div>
     </header>
 
-    <PersianPairCapture />
+    <PersianPairCapture personalToken={personalToken} />
 
     <RvcVoiceConverter personalToken={personalToken} />
 
