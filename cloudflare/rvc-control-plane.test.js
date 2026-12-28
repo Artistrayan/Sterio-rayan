@@ -108,3 +108,47 @@ test("RVC model catalog exposes only valid ready voice-conversion models", async
     globalThis.fetch = originalFetch;
   }
 });
+
+test("RVC dataset intake refuses upload without a separate affirmative consent header", async () => {
+  const form = new FormData();
+  form.set("speech", new File([new Uint8Array([1])], "speech.wav", { type: "audio/wav" }));
+  form.set("singing", new File([new Uint8Array([1])], "singing.wav", { type: "audio/wav" }));
+  form.set("manifest", new File(["{}"], "manifest.json", { type: "application/json" }));
+  const req = request("/api/v1/rvc/dataset/pair", { method: "POST", body: form });
+  const res = await handleRvcRequest(req, { SINGING_PERSONAL_ACCESS_TOKEN: token }, new URL(req.url));
+  assert.equal(res.status, 403);
+  assert.equal((await res.json()).code, "TRAINING_CONSENT_REQUIRED");
+});
+
+test("RVC dataset intake proxies only explicitly consented WAV pairs to the private provider", async () => {
+  const originalFetch = globalThis.fetch;
+  let seenAuthorization = "";
+  let seenFiles = [];
+  globalThis.fetch = async (input, init = {}) => {
+    assert.equal(String(input), "https://rvc.example/v1/rvc/dataset/pair");
+    seenAuthorization = new Headers(init.headers).get("Authorization") || "";
+    const form = init.body;
+    seenFiles = ["speech", "singing", "manifest"].map(key => form.get(key)?.name);
+    return Response.json({ status: "stored", pairId: "pair-123", dataset: "private" }, { status: 201 });
+  };
+  try {
+    const form = new FormData();
+    form.set("speech", new File([new Uint8Array([1, 2])], "speech.wav", { type: "audio/wav" }));
+    form.set("singing", new File([new Uint8Array([3, 4])], "singing.wav", { type: "audio/wav" }));
+    form.set("manifest", new File(['{"schema_version":"1.1.0"}'], "manifest.json", { type: "application/json" }));
+    const req = request("/api/v1/rvc/dataset/pair", {
+      method: "POST", body: form, headers: { "X-Rayan-Training-Consent": "true" },
+    });
+    const res = await handleRvcRequest(req, {
+      SINGING_PERSONAL_ACCESS_TOKEN: token,
+      RVC_GPU_URL: "https://rvc.example",
+      RVC_GPU_SERVICE_TOKEN: "private-provider-token-value",
+    }, new URL(req.url));
+    assert.equal(res.status, 201);
+    assert.equal(seenAuthorization, "Bearer private-provider-token-value");
+    assert.deepEqual(seenFiles, ["speech.wav", "singing.wav", "manifest.json"]);
+    assert.deepEqual(await res.json(), { status: "stored", pairId: "pair-123", dataset: "private" });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
