@@ -12,7 +12,7 @@ pinned: false
 
 # Rayan RVC GPU provider
 
-Private inference API for Rayan Stereo. This Space performs voice conversion only; it does not train a voice model or generate singing from text.
+Private inference API for Rayan Stereo. This Space hosts private inference and consent-gated dataset intake. Model training runs separately on the owner's Kaggle GPU notebook; this Space does not train models or generate singing from text.
 
 ## Required Space secrets
 
@@ -31,6 +31,7 @@ Use Hugging Face ZeroGPU only. Do not enable paid hardware, credits, or billing.
 - GET /v1/rvc/gpu-check — authenticated CUDA/ZeroGPU probe.
 - GET /v1/rvc/models — authenticated catalog of actual .pth checkpoints.
 - POST /v1/rvc/convert — authenticated audio conversion; multipart fields: audio, modelId, pitch, indexRate, f0Method.
+- POST /v1/rvc/dataset/pair — authenticated intake of a speech/ singing WAV pair and manifest; requires a separate training-upload consent recorded in the manifest.
 
 A checkpoint must be a legitimately trained RVC model. An audio recording is not a checkpoint. Only use voice models with documented permission and compatible licenses.
 
@@ -40,4 +41,4 @@ Audio is processed in temporary directories. Do not add persistent audio storage
 
 ## Current readiness
 
-The GPU and authenticated API are operational. The model repository still contains no trained .pth checkpoint or training dataset, so conversion remains unavailable until an authorized voice model is trained and uploaded.
+The GPU and authenticated API are operational. The model repository may remain empty until the owner records and explicitly uploads enough singing audio, runs the Kaggle training notebook, and publishes a validated .pth checkpoint plus matching .index file.
