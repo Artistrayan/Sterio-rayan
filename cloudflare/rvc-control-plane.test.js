@@ -128,7 +128,7 @@ test("RVC dataset intake proxies only explicitly consented WAV pairs to the priv
     assert.equal(String(input), "https://rvc.example/v1/rvc/dataset/pair");
     seenAuthorization = new Headers(init.headers).get("Authorization") || "";
     const form = init.body;
-    seenFiles = ["speech", "singing", "manifest"].map(key => form.get(key)?.name);
+    seenFiles = ["speech", "singing", "transcript", "manifest"].map(key => form.get(key)?.name);
     return Response.json({ status: "stored", pairId: "pair-123", dataset: "private" }, { status: 201 });
   };
   try {
@@ -146,7 +146,7 @@ test("RVC dataset intake proxies only explicitly consented WAV pairs to the priv
     }, new URL(req.url));
     assert.equal(res.status, 201);
     assert.equal(seenAuthorization, "Bearer private-provider-token-value");
-    assert.deepEqual(seenFiles, ["speech.wav", "singing.wav", "manifest.json"]);
+    assert.deepEqual(seenFiles, ["speech.wav", "singing.wav", "transcript.txt", "manifest.json"]);
     assert.deepEqual(await res.json(), { status: "stored", pairId: "pair-123", dataset: "private" });
   } finally {
     globalThis.fetch = originalFetch;
