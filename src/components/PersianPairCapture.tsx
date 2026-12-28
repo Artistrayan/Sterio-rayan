@@ -446,7 +446,7 @@ export function PersianPairCapture({ personalToken }: { personalToken: string })
   const pairReady = !!speech && !!singing && !!speechQuality && !!singingQuality;
   return <section className={card} dir="rtl">
     <div className="flex items-center gap-2 text-[#E8A33D]"><Mic size={17}/><h3 className="text-sm font-semibold text-[#F2F3F5]">ضبط جفت گفتار و آواز فارسی</h3></div>
-    <p className="text-xs leading-6 text-[#A4AAB6]">برای آموزش رفتار آواز فارسی، دو برداشت با دقیقاً یک متن لازم است: یک‌بار طبیعی صحبت کن و بار دوم همان متن را بخوان. ضبط‌ها فقط در همین مرورگر می‌مانند و هیچ فایلی آپلود نمی‌شود. هر برداشت حداکثر ۱۰ دقیقه است. هنگام ضبط، صفحه را باز نگه دار و از قفل‌شدن گوشی جلوگیری کن. فایل‌ها به‌صورت خودکار در حافظه محلی همین دستگاه ذخیره می‌شوند و با خروج از این بخش باقی می‌مانند.</p>
+    <p className="text-xs leading-6 text-[#A4AAB6]">برای آموزش رفتار آواز فارسی، دو برداشت با دقیقاً یک متن لازم است: یک‌بار طبیعی صحبت کن و بار دوم همان متن را بخوان. ضبط‌ها فقط در همین مرورگر می‌مانند و هیچ فایلی آپلود نمی‌شود. هر برداشت حداکثر ۴ دقیقه است. هنگام ضبط، صفحه را باز نگه دار و از قفل‌شدن گوشی جلوگیری کن. فایل‌ها به‌صورت خودکار در حافظه محلی همین دستگاه ذخیره می‌شوند و با خروج از این بخش باقی می‌مانند.</p>
     <textarea disabled={!!recording} value={text} onChange={event => {
       const next = event.target.value;
       if (normalizePersianText(next) !== normalizePersianText(text)) {
