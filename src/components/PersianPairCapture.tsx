@@ -42,13 +42,23 @@ async function blobToBase64(blob: Blob): Promise<string> {
 }
 
 async function convertAudioToWav(source: Blob): Promise<Blob> {
+  const targetSampleRate = 24_000;
   const context = new AudioContext();
   try {
-    const audio = await context.decodeAudioData(await source.arrayBuffer());
-    const channels = 1;
-    const frames = audio.length;
+    const decoded = await context.decodeAudioData(await source.arrayBuffer());
+    const targetFrames = Math.ceil(decoded.duration * targetSampleRate);
+    if (!targetFrames || targetFrames > targetSampleRate * 240) {
+      throw new Error('مدت فایل برای تبدیل آموزشی معتبر نیست.');
+    }
+    const offline = new OfflineAudioContext(1, targetFrames, targetSampleRate);
+    const sourceNode = offline.createBufferSource();
+    sourceNode.buffer = decoded;
+    sourceNode.connect(offline.destination);
+    sourceNode.start(0);
+    const audio = await offline.startRendering();
+    const samples = audio.getChannelData(0);
     const bytesPerSample = 2;
-    const dataBytes = frames * channels * bytesPerSample;
+    const dataBytes = samples.length * bytesPerSample;
     const buffer = new ArrayBuffer(44 + dataBytes);
     const view = new DataView(buffer);
     const writeText = (offset: number, value: string) => {
@@ -60,18 +70,16 @@ async function convertAudioToWav(source: Blob): Promise<Blob> {
     writeText(12, 'fmt ');
     view.setUint32(16, 16, true);
     view.setUint16(20, 1, true);
-    view.setUint16(22, channels, true);
-    view.setUint32(24, audio.sampleRate, true);
-    view.setUint32(28, audio.sampleRate * channels * bytesPerSample, true);
-    view.setUint16(32, channels * bytesPerSample, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, targetSampleRate, true);
+    view.setUint32(28, targetSampleRate * bytesPerSample, true);
+    view.setUint16(32, bytesPerSample, true);
     view.setUint16(34, 16, true);
     writeText(36, 'data');
     view.setUint32(40, dataBytes, true);
-    const channelData = Array.from({ length: audio.numberOfChannels }, (_, index) => audio.getChannelData(index));
     let offset = 44;
-    for (let frame = 0; frame < frames; frame++) {
-      const mixed = channelData.reduce((sum, channel) => sum + channel[frame], 0) / channelData.length;
-      const sample = Math.max(-1, Math.min(1, mixed));
+    for (let frame = 0; frame < samples.length; frame++) {
+      const sample = Math.max(-1, Math.min(1, samples[frame]));
       view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
       offset += bytesPerSample;
     }
@@ -397,7 +405,30 @@ export function PersianPairCapture({ personalToken }: { personalToken: string })
         destination: 'Artistrayan/rayan-stereo-dataset',
         retention: 'private_dataset_active_revision; historical_revision_purge_not_guaranteed',
       };
-      const finalManifest = new Blob([JSON.stringify({ ...originalManifest, upload_consent: uploadConsent }, null, 2)], { type: 'application/json' });
+      const sourceRecordings = originalManifest.recordings as Record<string, Record<string, unknown>>;
+      const uploadRecordings = Object.fromEntries(['speech', 'singing'].map(kind => {
+        const source = sourceRecordings[kind];
+        return [kind, {
+          ...source,
+          source_sample_rate_hz: source.sample_rate_hz,
+          source_channels: source.channels,
+          sample_rate_hz: 24_000,
+          channels: 1,
+          encoding: 'pcm_s16le',
+        }];
+      }));
+      const finalManifest = new Blob([JSON.stringify({
+        ...originalManifest,
+        recordings: uploadRecordings,
+        upload_audio: {
+          transformation: 'resampled_mono_pcm16',
+          sample_rate_hz: 24_000,
+          channels: 1,
+          speech_bytes: speechWav.size,
+          singing_bytes: singingWav.size,
+        },
+        upload_consent: uploadConsent,
+      }, null, 2)], { type: 'application/json' });
       const result = await uploadRvcTrainingPair({ getPersonalToken: () => personalToken }, {
         speech: speechWav,
         singing: singingWav,
