@@ -83,6 +83,32 @@ export default defineConfig(() => {
           navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [
             {
+              // Instrument samples are fetched lazily by smplr and retained for offline replay.
+              urlPattern: /^https:\/\/smpldsnds\.github\.io\/.*/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'rayan-instrument-samples',
+                expiration: {
+                  maxEntries: 300,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: {statuses: [0, 200]},
+              },
+            },
+            {
+              // FluidR3 GM mirrors may be used by third-party instrument presets.
+              urlPattern: /^https:\/\/gleitz\.github\.io\/midi-js-soundfonts\/.*/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'rayan-gm-soundfonts',
+                expiration: {
+                  maxEntries: 180,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: {statuses: [0, 200]},
+              },
+            },
+            {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',
               options: {
