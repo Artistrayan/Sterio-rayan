@@ -59,6 +59,19 @@ test('Persian vocal rhythm timing drives a scale-aware lead guide melody', () =>
   assert.deepEqual(lead.notes.map(note => note.startBeat), [0, 1.5, 8]);
   assert.deepEqual(lead.notes.map(note => note.durationBeats), [1.15, 1.61, 0.92]);
   assert.ok(result.warnings.some(warning => warning.includes('ملودی راهنمای ساز')));
+
+  const manuallyEdited = composeProfessionalArrangement({
+    ...arrangement,
+    vocalRhythmPlan: rhythmPlan,
+    noteEdits: {
+      lead: [{ midi: 72, startBeat: 2, durationBeats: 0.5, velocity: 0.7 }],
+    },
+  }, { seed: 42 });
+  const manuallyEditedLead = manuallyEdited.tracks.find(track => track.id === 'lead')!;
+  assert.deepEqual(manuallyEditedLead.notes, [
+    { midi: 72, startBeat: 2, durationBeats: 0.5, velocity: 0.7 },
+  ]);
+  assert.ok(manuallyEdited.warnings.some(warning => warning.includes('نت‌های دستی')));
 });
 
 test('stale vocal rhythm tempo or meter is not applied to the lead melody', () => {
