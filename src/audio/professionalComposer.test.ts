@@ -35,6 +35,53 @@ test('composition produces independent, bounded multi-instrument note tracks', (
   }
 });
 
+
+test('Persian vocal rhythm timing drives a scale-aware lead guide melody', () => {
+  const rhythmPlan = {
+    version: 1 as const,
+    engine: 'rayan-vocal-rhythm' as const,
+    sourceEngine: 'eSpeak NG WebAssembly',
+    sourceEngineVersion: 'test',
+    bpm: 104,
+    meter: '4/4' as const,
+    style: 'conversational' as const,
+    events: [
+      { tokenIndex: 0, text: 'سلام', ipa: 'sælɒːm', onsetBeat: 0, durationBeats: 1.25, pauseAfterBeats: 0, phraseIndex: 0, confidence: 'heuristic' as const },
+      { tokenIndex: 2, text: 'دنیا', ipa: 'donjɒː', onsetBeat: 1.5, durationBeats: 1.75, pauseAfterBeats: 0, phraseIndex: 0, confidence: 'heuristic' as const },
+      { tokenIndex: 4, text: 'خوبی', ipa: 'xubi', onsetBeat: 8, durationBeats: 1, pauseAfterBeats: 1.5, phraseIndex: 1, confidence: 'heuristic' as const },
+    ],
+    totalBeats: 10.5,
+    warnings: ['word-level draft'],
+  };
+  const result = composeProfessionalArrangement({ ...arrangement, vocalRhythmPlan: rhythmPlan }, { seed: 42 });
+  const lead = result.tracks.find(track => track.id === 'lead')!;
+  assert.equal(lead.notes.length, rhythmPlan.events.length);
+  assert.deepEqual(lead.notes.map(note => note.startBeat), [0, 1.5, 8]);
+  assert.deepEqual(lead.notes.map(note => note.durationBeats), [1.15, 1.61, 0.92]);
+  assert.ok(result.warnings.some(warning => warning.includes('ملودی راهنمای ساز')));
+});
+
+test('stale vocal rhythm tempo or meter is not applied to the lead melody', () => {
+  const rhythmPlan = {
+    version: 1 as const,
+    engine: 'rayan-vocal-rhythm' as const,
+    sourceEngine: 'eSpeak NG WebAssembly',
+    sourceEngineVersion: 'test',
+    bpm: 90,
+    meter: '6/8' as const,
+    style: 'legato' as const,
+    events: [
+      { tokenIndex: 0, text: 'سلام', ipa: 'sælɒːm', onsetBeat: 0, durationBeats: 2, pauseAfterBeats: 0, phraseIndex: 0, confidence: 'heuristic' as const },
+    ],
+    totalBeats: 2,
+    warnings: [],
+  };
+  const result = composeProfessionalArrangement({ ...arrangement, vocalRhythmPlan: rhythmPlan }, { seed: 42 });
+  const lead = result.tracks.find(track => track.id === 'lead')!;
+  assert.ok(lead.notes.length > 1);
+  assert.ok(result.warnings.some(warning => warning.includes('هماهنگ نیست')));
+});
+
 test('MIDI export is a valid multi-track Standard MIDI file', () => {
   const result = composeProfessionalArrangement(arrangement, { seed: 7 });
   const bytes = exportCompositionMidi(result);
