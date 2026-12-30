@@ -35,6 +35,8 @@ jobs:
         run: npm run test:persian
       - name: Audio quality gate tests
         run: npm run test:audio-quality
+      - name: Professional multi-track composer tests
+        run: npm run test:composer
       - name: Persian syllable alignment tests
         run: npm run test:syllable-alignment
       - name: Real Persian WebAssembly phonemizer test
