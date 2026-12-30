@@ -1,4 +1,4 @@
-import type { MusicalKey, MusicArrangement, ScaleType } from '../types/studio';
+import type { MusicalKey, MusicArrangement, ScaleType, VocalRhythmPlan } from '../types/studio';
 import { SCALE_DEFINITIONS, keyToSemitone } from './musicTheory';
 
 export type SongSectionKind = 'intro' | 'verse' | 'pre_chorus' | 'chorus' | 'bridge' | 'outro';
@@ -98,6 +98,45 @@ function degreePitch(
 
 function chordForDegree(degree: number, key: MusicalKey, scale: ScaleType, octave = 4): number[] {
   return [0, 2, 4].map((offset) => degreePitch(degree + offset, octave, key, scale));
+}
+
+/**
+ * Converts reviewed word-level timing into a deterministic instrumental guide
+ * melody. This is a pitch/timing guide, not synthesized human singing.
+ */
+function applyVocalRhythmGuide(
+  lead: ComposerTrack,
+  plan: VocalRhythmPlan,
+  progression: number[],
+  key: MusicalKey,
+  scale: ScaleType,
+  totalBeats: number,
+): number {
+  const phraseGroups = new Map<number, typeof plan.events>();
+  for (const event of plan.events) {
+    const group = phraseGroups.get(event.phraseIndex) ?? [];
+    group.push(event);
+    phraseGroups.set(event.phraseIndex, group);
+  }
+  const contour = [0, 2, 4, 3, 2, 1, 3, 0];
+  let created = 0;
+  for (const [phraseIndex, phrase] of [...phraseGroups.entries()].sort((a, b) => a[0] - b[0])) {
+    phrase.sort((a, b) => a.onsetBeat - b.onsetBeat || a.tokenIndex - b.tokenIndex);
+    const rootDegree = progression[phraseIndex % progression.length] ?? 0;
+    phrase.forEach((event, index) => {
+      if (event.onsetBeat >= totalBeats) return;
+      const start = Math.max(0, event.onsetBeat);
+      const duration = Math.min(event.durationBeats * 0.92, totalBeats - start);
+      if (duration < 0.04) return;
+      const degree = rootDegree + contour[index % contour.length];
+      const octave = index % 5 === 4 ? 5 : 4;
+      const midi = degreePitch(degree, octave, key, scale);
+      const phraseAccent = index === 0 ? 0.78 : index === phrase.length - 1 ? 0.68 : 0.58;
+      addNote(lead, midi, start, duration, phraseAccent);
+      created += 1;
+    });
+  }
+  return created;
 }
 
 function addNote(
@@ -289,6 +328,23 @@ export function composeProfessionalArrangement(
     }
   }
 
+  const compositionWarnings = arrangement.scale === 'shur' || arrangement.scale === 'phrygian_dominant'
+    ? ['گام‌های ایرانی در این خروجی با کوک ۱۲ نیم‌پرده‌ای MIDI تقریب زده شده‌اند؛ ربع‌پرده‌ها هنوز در این نسخه اعمال نمی‌شوند.']
+    : [];
+  const rhythmPlan = arrangement.vocalRhythmPlan;
+  if (rhythmPlan) {
+    if (rhythmPlan.bpm !== bpm || rhythmPlan.meter !== meter) {
+      compositionWarnings.push('طرح ریتم خواندن با سرعت یا میزان فعلی تنظیم هماهنگ نیست؛ برای ساخت ملودی راهنما، پیشنهاد ریتم را دوباره تولید کن.');
+    } else {
+      const guideCount = applyVocalRhythmGuide(lead, rhythmPlan, progression, arrangement.key, arrangement.scale, barCursor * beatsPerBar);
+      if (guideCount > 0) {
+        compositionWarnings.push('ملودی راهنمای ساز بر اساس زمان‌بندی واژه‌ها ساخته شد؛ این خروجی صدای خواننده نیست و برای اجرای نهایی باید ملودی بازبینی شود.');
+      } else {
+        compositionWarnings.push('زمان‌بندی طرح ریتم خارج از محدوده طول آهنگ بود؛ ملودی راهنما ساخته نشد.');
+      }
+    }
+  }
+
   return {
     version: 1,
     title: options.title?.trim() || arrangement.name || 'Rayan Composition',
@@ -302,9 +358,7 @@ export function composeProfessionalArrangement(
     seed,
     sections,
     tracks,
-    warnings: arrangement.scale === 'shur' || arrangement.scale === 'phrygian_dominant'
-      ? ['گام‌های ایرانی در این خروجی با کوک ۱۲ نیم‌پرده‌ای MIDI تقریب زده شده‌اند؛ ربع‌پرده‌ها هنوز در این نسخه اعمال نمی‌شوند.']
-      : [],
+    warnings: compositionWarnings,
   };
 }
 
