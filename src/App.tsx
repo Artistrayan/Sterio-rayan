@@ -1112,7 +1112,11 @@ export default function App() {
 
       // Use the same sampled multi-instrument composition for the final vocal master.
       // Uploaded backing audio remains untouched and follows the existing import path.
-      if (!opts.vocalOnly && arrangement.sourceMode === 'synth') {
+      const anySolo = mixer.vocalSolo || mixer.harmonySolo || mixer.musicSolo;
+      const shouldRenderSampledBacking =
+        !opts.vocalOnly && arrangement.sourceMode === 'synth' &&
+        !mixer.musicMute && (!anySolo || mixer.musicSolo);
+      if (shouldRenderSampledBacking) {
         const { composeProfessionalArrangement } = await import('./audio/professionalComposer');
         const { renderCompositionAudioBuffer } = await import('./audio/compositionPlayback');
         const composition = composeProfessionalArrangement(arrangement, { title: songTitle });
