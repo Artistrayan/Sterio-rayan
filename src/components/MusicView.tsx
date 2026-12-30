@@ -163,6 +163,30 @@ export function MusicView({
     }
   };
 
+  const updateVocalWordTiming = (index: number, patch: { onsetBeat?: number; durationBeats?: number }) => {
+    const plan = arrangement.vocalRhythmPlan;
+    if (!plan) return;
+    const events = plan.events.map((event, eventIndex) => eventIndex === index
+      ? {
+          ...event,
+          onsetBeat: patch.onsetBeat === undefined
+            ? event.onsetBeat
+            : Math.max(0, Math.min(4096, patch.onsetBeat)),
+          durationBeats: patch.durationBeats === undefined
+            ? event.durationBeats
+            : Math.max(0.05, Math.min(16, patch.durationBeats)),
+        }
+      : event);
+    const totalBeats = events.reduce(
+      (end, event) => Math.max(end, event.onsetBeat + event.durationBeats + event.pauseAfterBeats),
+      0,
+    );
+    onChangeArrangement({
+      ...arrangement,
+      vocalRhythmPlan: { ...plan, events, totalBeats: Number(totalBeats.toFixed(4)) },
+    });
+  };
+
   const stopProfessionalPlayback = async () => {
     if (playbackTimerRef.current !== null) {
       window.clearTimeout(playbackTimerRef.current);
@@ -404,9 +428,14 @@ export function MusicView({
             <div className="max-h-40 overflow-y-auto rounded-lg border border-white/[0.08] bg-[#0E0F12] p-3">
               <div className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">
                 {arrangement.vocalRhythmPlan.events.map((event, index) => (
-                  <div key={event.tokenIndex + '-' + index} className="flex items-center justify-between gap-2 text-xs">
-                    <span className="text-[#F2F3F5]">{event.text}</span>
-                    <span dir="ltr" className="font-mono text-[#E8A33D]">{event.onsetBeat.toFixed(2)} → {(event.onsetBeat + event.durationBeats).toFixed(2)}</span>
+                  <div key={event.tokenIndex + '-' + index} className="grid grid-cols-[minmax(0,1fr)_5.5rem_5.5rem] items-center gap-2 rounded-md bg-white/[0.03] px-2 py-1.5 text-xs">
+                    <span className="min-w-0 truncate text-[#F2F3F5]" title={event.text}>{event.text}</span>
+                    <label className="text-[9px] text-[#9AA1AE]">شروع
+                      <input aria-label={`شروع واژه ${event.text} بر حسب ضرب`} type="number" min="0" max="4096" step="0.25" value={Number(event.onsetBeat.toFixed(3))} onChange={(change) => updateVocalWordTiming(index, { onsetBeat: Number(change.target.value) || 0 })} className="mt-1 w-full rounded bg-[#171A20] px-1.5 py-1 text-[11px] text-white" />
+                    </label>
+                    <label className="text-[9px] text-[#9AA1AE]">کشش
+                      <input aria-label={`کشش واژه ${event.text} بر حسب ضرب`} type="number" min="0.05" max="16" step="0.25" value={Number(event.durationBeats.toFixed(3))} onChange={(change) => updateVocalWordTiming(index, { durationBeats: Number(change.target.value) || 0.05 })} className="mt-1 w-full rounded bg-[#171A20] px-1.5 py-1 text-[11px] text-white" />
+                    </label>
                   </div>
                 ))}
               </div>
