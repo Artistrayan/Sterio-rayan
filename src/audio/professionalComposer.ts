@@ -277,6 +277,18 @@ export function composeProfessionalArrangement(
     }
   }
 
+  for (const track of tracks) {
+    const editedNotes = arrangement.noteEdits?.[track.id as keyof NonNullable<MusicArrangement['noteEdits']>];
+    if (editedNotes) {
+      track.notes = editedNotes.map((note) => ({
+        midi: clamp(Math.round(note.midi), 0, 127),
+        startBeat: clamp(note.startBeat, 0, Math.max(0, barCursor * beatsPerBar - 0.001)),
+        durationBeats: clamp(note.durationBeats, 0.04, Math.max(0.04, barCursor * beatsPerBar)),
+        velocity: clamp(note.velocity, 0.01, 1),
+      })).filter((note) => note.startBeat < barCursor * beatsPerBar);
+    }
+  }
+
   return {
     version: 1,
     title: options.title?.trim() || arrangement.name || 'Rayan Composition',

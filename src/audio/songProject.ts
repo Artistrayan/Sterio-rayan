@@ -32,6 +32,21 @@ function isTrackMix(value: unknown): boolean {
   });
 }
 
+function isNoteEdits(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  return TRACK_IDS.every((id) => {
+    const notes = value[id];
+    if (notes === undefined) return true;
+    return Array.isArray(notes)
+      && notes.length <= 4096
+      && notes.every((note) => isRecord(note)
+        && Number.isInteger(note.midi) && Number(note.midi) >= 0 && Number(note.midi) <= 127
+        && typeof note.startBeat === 'number' && Number.isFinite(note.startBeat) && note.startBeat >= 0
+        && typeof note.durationBeats === 'number' && Number.isFinite(note.durationBeats) && note.durationBeats >= 0.04 && note.durationBeats <= 256
+        && typeof note.velocity === 'number' && Number.isFinite(note.velocity) && note.velocity >= 0.01 && note.velocity <= 1);
+  });
+}
+
 function isArrangement(value: unknown): value is MusicArrangement {
   if (!isRecord(value) || !isRecord(value.drums)) return false;
   const key = value.key as MusicalKey;
@@ -65,7 +80,8 @@ function isArrangement(value: unknown): value is MusicArrangement {
     && Number.isFinite(value.uploadStartOffset)
     && value.uploadStartOffset >= 0
     && (value.notes === undefined || typeof value.notes === 'string')
-    && (value.trackMix === undefined || isTrackMix(value.trackMix));
+    && (value.trackMix === undefined || isTrackMix(value.trackMix))
+    && (value.noteEdits === undefined || isNoteEdits(value.noteEdits));
 }
 
 /** Parse and validate an exported Rayan Studio project before applying it to live state. */

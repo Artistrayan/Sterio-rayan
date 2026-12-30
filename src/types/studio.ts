@@ -111,6 +111,15 @@ export interface DrumPattern {
   perc: number[]; // 16 elements of 0/1
 }
 
+export interface EditableComposerNote {
+  midi: number;
+  startBeat: number;
+  durationBeats: number;
+  velocity: number;
+}
+
+export type ComposerTrackId = 'drums' | 'bass' | 'harmony' | 'guitar' | 'pad' | 'lead';
+
 export interface InstrumentMixSettings {
   gain: number;
   pan: number;
@@ -136,7 +145,8 @@ export interface MusicArrangement {
   uploadedFileName: string | null;
   uploadStartOffset: number; // seconds
   notes?: string;
-  trackMix?: Partial<Record<'drums' | 'bass' | 'harmony' | 'guitar' | 'pad' | 'lead', InstrumentMixSettings>>;
+  trackMix?: Partial<Record<ComposerTrackId, InstrumentMixSettings>>;
+  noteEdits?: Partial<Record<ComposerTrackId, EditableComposerNote[]>>;
 }
 
 export interface LyricPreset {

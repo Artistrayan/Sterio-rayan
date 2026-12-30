@@ -42,3 +42,15 @@ test('rejects invalid track mixer values before they reach audio rendering', () 
     trackMix: { bass: { gain: 3, pan: 0, muted: false } },
   })));
 });
+
+test('round-trips editable piano-roll notes and rejects unsafe note data', () => {
+  const withNotes = {
+    ...arrangement,
+    noteEdits: { lead: [{ midi: 67, startBeat: 2.5, durationBeats: 0.75, velocity: 0.72 }] },
+  };
+  assert.deepEqual(parseRayanCompositionProject(envelope(withNotes)), withNotes);
+  assert.throws(() => parseRayanCompositionProject(envelope({
+    ...arrangement,
+    noteEdits: { lead: [{ midi: 140, startBeat: 0, durationBeats: 1, velocity: 0.8 }] },
+  })));
+});

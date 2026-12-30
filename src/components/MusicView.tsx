@@ -61,6 +61,7 @@ export function MusicView({
   const [sampleProgress, setSampleProgress] = useState({ loaded: 0, total: 0, instrument: '' });
   const [renderState, setRenderState] = useState<'idle' | 'rendering'>('idle');
   const [selectedStem, setSelectedStem] = useState('lead');
+  const [selectedEditTrack, setSelectedEditTrack] = useState<'lead' | 'harmony' | 'guitar' | 'bass' | 'pad' | 'drums'>('lead');
   const compositionPreview = useMemo(
     () => composeProfessionalArrangement(arrangement, { title: arrangement.name }),
     [arrangement],
@@ -227,6 +228,41 @@ export function MusicView({
         [trackId]: { ...current, ...patch },
       },
     });
+  };
+
+  const updateEditedNotes = (
+    trackId: 'drums' | 'bass' | 'harmony' | 'guitar' | 'pad' | 'lead',
+    notes: Array<{ midi: number; startBeat: number; durationBeats: number; velocity: number }>,
+  ) => {
+    onChangeArrangement({
+      ...arrangement,
+      sourceMode: 'synth',
+      noteEdits: { ...arrangement.noteEdits, [trackId]: notes },
+    });
+  };
+
+  const addEditedNote = () => {
+    const track = compositionPreview.tracks.find((item) => item.id === selectedEditTrack);
+    if (!track) return;
+    const current = track.notes;
+    const nextStart = current.length
+      ? Math.min(compositionPreview.totalBeats - 0.25, Math.max(...current.map((note) => note.startBeat)) + 0.5)
+      : 0;
+    updateEditedNotes(selectedEditTrack, [...current, {
+      midi: selectedEditTrack === 'drums' ? 36 : 60,
+      startBeat: Math.max(0, nextStart),
+      durationBeats: selectedEditTrack === 'drums' ? 0.25 : 1,
+      velocity: 0.8,
+    }]);
+  };
+
+  const updateEditedNote = (
+    index: number,
+    patch: Partial<{ midi: number; startBeat: number; durationBeats: number; velocity: number }>,
+  ) => {
+    const track = compositionPreview.tracks.find((item) => item.id === selectedEditTrack);
+    if (!track) return;
+    updateEditedNotes(selectedEditTrack, track.notes.map((note, i) => i === index ? { ...note, ...patch } : note));
   };
 
   const handleImportCompositionProject = async (file?: File) => {
@@ -487,6 +523,30 @@ export function MusicView({
                 <Download className="h-4 w-4" />
                 ساخت MIDI
               </button>
+            </div>
+            <div className="rounded-md border border-[#E8A33D]/25 bg-[#0E0F12] p-3 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-semibold text-[#F2F3F5]">ویرایشگر نت (Piano Roll)</div>
+                  <p className="mt-1 text-[10px] text-[#9AA1AE]">نت‌ها مستقیماً در پخش نمونه‌ای، MIDI و WAV استفاده می‌شوند و داخل فایل پروژه ذخیره می‌شوند.</p>
+                </div>
+                <button type="button" onClick={addEditedNote} className="rounded-md bg-[#E8A33D] px-3 py-2 text-[10px] font-bold text-[#0E0F12]">افزودن نت</button>
+              </div>
+              <select value={selectedEditTrack} onChange={(event) => setSelectedEditTrack(event.target.value as typeof selectedEditTrack)} className="w-full rounded-md border border-white/10 bg-[#171A20] px-3 py-2 text-xs text-white">
+                {compositionPreview.tracks.map((track) => <option key={track.id} value={track.id}>{track.name}</option>)}
+              </select>
+              <div className="max-h-72 space-y-2 overflow-y-auto">
+                {(compositionPreview.tracks.find((track) => track.id === selectedEditTrack)?.notes ?? []).slice(0, 160).map((note, index) => (
+                  <div key={index} className="grid grid-cols-2 gap-2 rounded-md border border-white/[0.07] bg-[#171A20] p-2 sm:grid-cols-5">
+                    <label className="text-[9px] text-[#9AA1AE]">شماره MIDI<input aria-label="شماره MIDI" type="number" min="0" max="127" value={note.midi} onChange={(event) => updateEditedNote(index, { midi: Math.max(0, Math.min(127, Number(event.target.value) || 0)) })} className="mt-1 w-full rounded bg-[#0E0F12] px-2 py-1.5 text-xs text-white" /></label>
+                    <label className="text-[9px] text-[#9AA1AE]">شروع (ضرب)<input aria-label="شروع نت بر حسب ضرب" type="number" min="0" max={compositionPreview.totalBeats} step="0.25" value={Number(note.startBeat.toFixed(3))} onChange={(event) => updateEditedNote(index, { startBeat: Math.max(0, Math.min(compositionPreview.totalBeats - 0.01, Number(event.target.value) || 0)) })} className="mt-1 w-full rounded bg-[#0E0F12] px-2 py-1.5 text-xs text-white" /></label>
+                    <label className="text-[9px] text-[#9AA1AE]">طول (ضرب)<input aria-label="طول نت بر حسب ضرب" type="number" min="0.04" max="32" step="0.25" value={Number(note.durationBeats.toFixed(3))} onChange={(event) => updateEditedNote(index, { durationBeats: Math.max(0.04, Math.min(32, Number(event.target.value) || 0.04)) })} className="mt-1 w-full rounded bg-[#0E0F12] px-2 py-1.5 text-xs text-white" /></label>
+                    <label className="text-[9px] text-[#9AA1AE]">ولوسیتی<input aria-label="ولوسیتی نت" type="number" min="0.01" max="1" step="0.05" value={Number(note.velocity.toFixed(2))} onChange={(event) => updateEditedNote(index, { velocity: Math.max(0.01, Math.min(1, Number(event.target.value) || 0.01)) })} className="mt-1 w-full rounded bg-[#0E0F12] px-2 py-1.5 text-xs text-white" /></label>
+                    <button type="button" onClick={() => updateEditedNotes(selectedEditTrack, (compositionPreview.tracks.find((track) => track.id === selectedEditTrack)?.notes ?? []).filter((_, noteIndex) => noteIndex !== index))} className="self-end rounded bg-red-500/10 px-2 py-2 text-[10px] text-red-300">حذف نت</button>
+                  </div>
+                ))}
+                {(compositionPreview.tracks.find((track) => track.id === selectedEditTrack)?.notes.length ?? 0) > 160 && <p className="text-[10px] text-[#D8B477]">برای جلوگیری از کندی گوشی، فقط ۱۶۰ نت اول نمایش داده می‌شود؛ تمام نت‌ها در خروجی حفظ می‌شوند.</p>}
+              </div>
             </div>
             <div className="rounded-md border border-white/[0.08] bg-[#0E0F12] p-3 space-y-3">
               <div className="flex items-center justify-between gap-2">
