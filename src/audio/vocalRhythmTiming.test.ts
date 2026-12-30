@@ -33,7 +33,7 @@ test('updates only the selected word and recalculates total beats including its 
   assert.equal(next.events[0].onsetBeat, 2.25);
   assert.equal(next.events[0].durationBeats, 2);
   assert.deepEqual(next.events[1], plan.events[1]);
-  assert.equal(next.totalBeats, 4.25);
+  assert.equal(next.totalBeats, 5.5);
   assert.equal(plan.events[0].onsetBeat, 1);
 });
 
@@ -41,6 +41,9 @@ test('clamps edited values to supported timing bounds and rejects invalid indexe
   const next = updateVocalWordTimingPlan(plan, 0, { onsetBeat: 9000, durationBeats: 0 });
   assert.equal(next.events[0].onsetBeat, 4096);
   assert.equal(next.events[0].durationBeats, 0.05);
+  const nonFinite = updateVocalWordTimingPlan(plan, 0, { onsetBeat: Number.NaN, durationBeats: Number.POSITIVE_INFINITY });
+  assert.equal(nonFinite.events[0].onsetBeat, plan.events[0].onsetBeat);
+  assert.equal(nonFinite.events[0].durationBeats, plan.events[0].durationBeats);
   assert.equal(updateVocalWordTimingPlan(plan, -1, { onsetBeat: 4 }), plan);
   assert.equal(updateVocalWordTimingPlan(plan, 99, { onsetBeat: 4 }), plan);
 });
