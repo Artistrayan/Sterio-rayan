@@ -27,6 +27,7 @@ export interface ComposerTrack {
   channel: number;
   gain: number;
   pan: number;
+  muted?: boolean;
   notes: ComposerNote[];
 }
 
@@ -172,6 +173,14 @@ export function composeProfessionalArrangement(
     makeTrack('lead', 'Lead Melody', 'Lead 2 (Sawtooth)', 81, 5, 0.66, 0.08),
   ];
   const [drums, bass, harmony, guitar, pad, lead] = tracks;
+  for (const track of tracks) {
+    const mix = arrangement.trackMix?.[track.id as keyof NonNullable<MusicArrangement['trackMix']>];
+    if (mix) {
+      track.gain = clamp(mix.gain, 0, 1.5);
+      track.pan = clamp(mix.pan, -1, 1);
+      track.muted = Boolean(mix.muted);
+    }
+  }
   const progression = arrangement.chordDegrees.length
     ? arrangement.chordDegrees.map((degree) => clamp(Math.round(degree), 0, 6))
     : [0, 5, 3, 4];
@@ -360,7 +369,7 @@ export function exportCompositionMidi(composition: ProfessionalComposition): Uin
   const instrumentTracks = composition.tracks.map((source) => {
     const channel = clamp(Math.round(source.channel), 0, 15);
     const program = clamp(Math.round(source.gmProgram), 0, 127);
-    const volume = clamp(Math.round(source.gain * 127), 0, 127);
+    const volume = source.muted ? 0 : clamp(Math.round(source.gain * 127), 0, 127);
     const pan = clamp(Math.round((source.pan + 1) * 63.5), 0, 127);
     const events: Array<{ tick: number; priority: number; bytes: number[] }> = [
       { tick: 0, priority: 0, bytes: [0xff, 0x03, ...encodeVariableLength(encodeAscii(source.name).length), ...encodeAscii(source.name)] },

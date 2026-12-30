@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { aiRequest } from '../lib/aiClient';
 import { Download, Loader2, Music2, Play, Square, Sparkles, Trash2, Upload, Volume2, VolumeX } from 'lucide-react';
 import type {
+  InstrumentMixSettings,
   MusicalKey,
   MusicArrangement,
   ScaleType,
@@ -58,6 +59,10 @@ export function MusicView({
   const [sampleProgress, setSampleProgress] = useState({ loaded: 0, total: 0, instrument: '' });
   const [renderState, setRenderState] = useState<'idle' | 'rendering'>('idle');
   const [selectedStem, setSelectedStem] = useState('lead');
+  const compositionPreview = useMemo(
+    () => composeProfessionalArrangement(arrangement, { title: arrangement.name }),
+    [arrangement],
+  );
 
   const toggleDrumStep = (row: 'kick' | 'snare' | 'hihat' | 'perc', step: number) => {
     const nextRow = [...arrangement.drums[row]];
@@ -153,7 +158,7 @@ export function MusicView({
     setPlaybackState('loading');
     setSampleProgress({ loaded: 0, total: 0, instrument: '' });
     try {
-      const composition = composeProfessionalArrangement(arrangement, { title: arrangement.name });
+      const composition = compositionPreview;
       const { startCompositionPlayback } = await import('../audio/compositionPlayback');
       const player = await startCompositionPlayback(composition, {
         soundfontKit: 'FluidR3_GM',
@@ -200,6 +205,46 @@ export function MusicView({
     } finally {
       setRenderState('idle');
     }
+  };
+
+  const updateTrackMix = (
+    trackId: 'drums' | 'bass' | 'harmony' | 'guitar' | 'pad' | 'lead',
+    patch: Partial<InstrumentMixSettings>,
+  ) => {
+    const source = compositionPreview.tracks.find((track) => track.id === trackId);
+    if (!source) return;
+    const current = arrangement.trackMix?.[trackId] ?? {
+      gain: source.gain,
+      pan: source.pan,
+      muted: false,
+    };
+    onChangeArrangement({
+      ...arrangement,
+      trackMix: {
+        ...arrangement.trackMix,
+        [trackId]: { ...current, ...patch },
+      },
+    });
+  };
+
+  const handleExportCompositionProject = () => {
+    const project = {
+      format: 'rayan-studio-composition',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      arrangement,
+      composition: compositionPreview,
+    };
+    const blob = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const safeName = (arrangement.name || 'rayan-composition').replace(/[^\\u0600-\\u06FFa-zA-Z0-9_-]+/g, '-');
+    link.href = url;
+    link.download = `${safeName}.rayan-project.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
   };
 
   const handleProfessionalCompose = () => {
@@ -388,12 +433,60 @@ export function MusicView({
               </select>
               <button
                 type="button"
+                onClick={handleExportCompositionProject}
+                className="flex min-h-11 shrink-0 items-center gap-2 rounded-lg border border-white/15 bg-[#20242D] px-3 py-2 text-xs font-bold text-[#F2F3F5] hover:bg-[#2A303B] cursor-pointer"
+              >
+                <Download className="h-4 w-4" />
+                ذخیره پروژه
+              </button>
+              <button
+                type="button"
                 onClick={handleProfessionalCompose}
                 className="flex min-h-11 shrink-0 items-center gap-2 rounded-lg border border-[#E8A33D]/50 bg-[#E8A33D] px-3 py-2 text-xs font-bold text-[#0E0F12] hover:bg-[#F2B963] cursor-pointer"
               >
                 <Download className="h-4 w-4" />
                 ساخت MIDI
               </button>
+            </div>
+            <div className="rounded-md border border-white/[0.08] bg-[#0E0F12] p-3 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xs font-semibold text-[#F2F3F5]">میکسر ترک‌های ساز</div>
+                <div className="text-[10px] text-[#7D8492]">Gain · Pan · Mute</div>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {compositionPreview.tracks.map((track) => (
+                  <div key={track.id} className="rounded-lg border border-white/[0.07] bg-[#171A20] p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-[#E5E8EE]">{track.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => updateTrackMix(track.id as 'drums' | 'bass' | 'harmony' | 'guitar' | 'pad' | 'lead', { muted: !track.muted })}
+                        className={`rounded-md px-2 py-1 text-[10px] font-semibold ${track.muted ? 'bg-white/10 text-[#9299A6]' : 'bg-[#E8A33D]/15 text-[#E8A33D]'}`}
+                      >
+                        {track.muted ? 'بی‌صدا' : 'فعال'}
+                      </button>
+                    </div>
+                    <label className="flex items-center gap-2 text-[10px] text-[#9AA1AE]">
+                      <span className="w-10">بلندی</span>
+                      <input
+                        type="range" min="0" max="1.5" step="0.01" value={track.gain}
+                        onChange={(event) => updateTrackMix(track.id as 'drums' | 'bass' | 'harmony' | 'guitar' | 'pad' | 'lead', { gain: Number(event.target.value) })}
+                        className="min-w-0 flex-1 accent-[#E8A33D]"
+                      />
+                      <span className="w-8 text-left tabular-nums">{track.gain.toFixed(2)}</span>
+                    </label>
+                    <label className="flex items-center gap-2 text-[10px] text-[#9AA1AE]">
+                      <span className="w-10">پن</span>
+                      <input
+                        type="range" min="-1" max="1" step="0.01" value={track.pan}
+                        onChange={(event) => updateTrackMix(track.id as 'drums' | 'bass' | 'harmony' | 'guitar' | 'pad' | 'lead', { pan: Number(event.target.value) })}
+                        className="min-w-0 flex-1 accent-[#E8A33D]"
+                      />
+                      <span className="w-8 text-left tabular-nums">{track.pan.toFixed(2)}</span>
+                    </label>
+                  </div>
+                ))}
+              </div>
             </div>
             {renderState === 'rendering' && (
               <div className="rounded-md border border-[#E8A33D]/25 bg-[#0E0F12] p-3 text-[11px] text-[#E8A33D]">

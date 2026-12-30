@@ -83,8 +83,8 @@ export async function startCompositionPlayback(
 
   const context = new AudioContextConstructor();
 
-  const melodicTracks = composition.tracks.filter((track) => track.id !== 'drums');
-  const drumTrack = composition.tracks.find((track) => track.id === 'drums');
+  const melodicTracks = composition.tracks.filter((track) => track.id !== 'drums' && !track.muted);
+  const drumTrack = composition.tracks.find((track) => track.id === 'drums' && !track.muted);
   const total = melodicTracks.length + (drumTrack ? 1 : 0);
   const progress = { loaded: 0, total };
   const players: NotePlayer[] = [];
@@ -186,8 +186,8 @@ export async function renderCompositionAudioBuffer(
 
   const durationSeconds = (composition.totalBeats * 60) / composition.bpm + 2;
   const result = await renderOffline(async (context) => {
-    const melodicTracks = selectedTracks.filter((track) => track.id !== 'drums');
-    const drumTrack = selectedTracks.find((track) => track.id === 'drums');
+    const melodicTracks = selectedTracks.filter((track) => track.id !== 'drums' && !track.muted);
+    const drumTrack = selectedTracks.find((track) => track.id === 'drums' && !track.muted);
 
     const loaded = await Promise.all(melodicTracks.map(async (track) => {
       const instrument = Soundfont(context, {

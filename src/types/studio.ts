@@ -111,6 +111,12 @@ export interface DrumPattern {
   perc: number[]; // 16 elements of 0/1
 }
 
+export interface InstrumentMixSettings {
+  gain: number;
+  pan: number;
+  muted: boolean;
+}
+
 export interface MusicArrangement {
   id: string;
   name: string;
@@ -130,6 +136,7 @@ export interface MusicArrangement {
   uploadedFileName: string | null;
   uploadStartOffset: number; // seconds
   notes?: string;
+  trackMix?: Partial<Record<'drums' | 'bass' | 'harmony' | 'guitar' | 'pad' | 'lead', InstrumentMixSettings>>;
 }
 
 export interface LyricPreset {
