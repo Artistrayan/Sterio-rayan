@@ -1107,10 +1107,27 @@ export default function App() {
 
   const handleExportWav = useCallback(
     async (opts: { vocalOnly?: boolean; raw?: boolean }) => {
+      let exportBackingBuffer = backingBuffer;
+      let exportArrangement = arrangement;
+
+      // Use the same sampled multi-instrument composition for the final vocal master.
+      // Uploaded backing audio remains untouched and follows the existing import path.
+      if (!opts.vocalOnly && arrangement.sourceMode === 'synth') {
+        const { composeProfessionalArrangement } = await import('./audio/professionalComposer');
+        const { renderCompositionAudioBuffer } = await import('./audio/compositionPlayback');
+        const composition = composeProfessionalArrangement(arrangement, { title: songTitle });
+        exportBackingBuffer = await renderCompositionAudioBuffer(composition);
+        exportArrangement = {
+          ...arrangement,
+          sourceMode: 'upload',
+          uploadStartOffset: 0,
+        };
+      }
+
       const blob = await renderMasterWav({
         vocalBuffer: activeTakeBuffer,
-        backingBuffer,
-        arrangement,
+        backingBuffer: exportBackingBuffer,
+        arrangement: exportArrangement,
         vocalSettings,
         mixer,
         mastering,
