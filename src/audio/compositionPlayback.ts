@@ -82,9 +82,6 @@ export async function startCompositionPlayback(
   if (!AudioContextConstructor) throw new Error('مرورگر این دستگاه از Web Audio پشتیبانی نمی‌کند.');
 
   const context = new AudioContextConstructor();
-  const master = context.createGain();
-  master.gain.value = 0.82;
-  master.connect(context.destination);
 
   const melodicTracks = composition.tracks.filter((track) => track.id !== 'drums');
   const drumTrack = composition.tracks.find((track) => track.id === 'drums');
@@ -161,7 +158,6 @@ export async function startCompositionPlayback(
         for (const player of players) {
           try { player.stop(now); } catch { /* Context closure remains the final voice stop. */ }
         }
-        master.disconnect();
         if (context.state !== 'closed') await context.close();
       },
     };
