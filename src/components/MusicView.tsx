@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { aiRequest } from '../lib/aiClient';
-import { Loader2, Music2, Sparkles, Trash2, Upload, Volume2, VolumeX } from 'lucide-react';
+import { Download, Loader2, Music2, Sparkles, Trash2, Upload, Volume2, VolumeX } from 'lucide-react';
 import type {
   MusicalKey,
   MusicArrangement,
@@ -8,6 +8,7 @@ import type {
 } from '../types/studio';
 import { MUSIC_PRESETS } from '../data/presets';
 import { NOTE_NAMES, PERSIAN_NOTE_NAMES, SCALE_DEFINITIONS } from '../audio/musicTheory';
+import { composeProfessionalArrangement, exportCompositionMidi } from '../audio/professionalComposer';
 import { WaveformView } from './VisualizerCanvases';
 
 interface MusicViewProps {
@@ -49,6 +50,7 @@ export function MusicView({
   const [error, setError] = useState<string | null>(null);
   const [aiNotes, setAiNotes] = useState<string | null>(arrangement.notes || null);
   const [isUploading, setIsUploading] = useState(false);
+  const [compositionReport, setCompositionReport] = useState<{ bars: number; tracks: number; bytes: number; warnings: string[] } | null>(null);
 
   const toggleDrumStep = (row: 'kick' | 'snare' | 'hihat' | 'perc', step: number) => {
     const nextRow = [...arrangement.drums[row]];
@@ -114,6 +116,32 @@ export function MusicView({
       setError(e instanceof Error ? e.message : 'مشکلی در ارتباط با سرور پیش آمد.');
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleProfessionalCompose = () => {
+    setError(null);
+    try {
+      const composition = composeProfessionalArrangement(arrangement, { title: arrangement.name });
+      const midiBytes = exportCompositionMidi(composition);
+      const midiBlob = new Blob([Uint8Array.from(midiBytes)], { type: 'audio/midi' });
+      const url = URL.createObjectURL(midiBlob);
+      const link = document.createElement('a');
+      const safeName = (arrangement.name || 'rayan-composition').replace(/[^\\u0600-\\u06FFa-zA-Z0-9_-]+/g, '-');
+      link.href = url;
+      link.download = `${safeName}-multitrack.mid`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+      setCompositionReport({
+        bars: composition.totalBars,
+        tracks: composition.tracks.length,
+        bytes: midiBytes.byteLength,
+        warnings: composition.warnings,
+      });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'ساخت خروجی چندترکی ناموفق بود.');
     }
   };
 
@@ -226,6 +254,35 @@ export function MusicView({
               {isLoading ? 'در حال طراحی ریتم و آکورد...' : 'تولید ریتم هماهنگ با شعر من'}
             </span>
           </button>
+
+          <div className="rounded-lg border border-[#E8A33D]/25 bg-[#E8A33D]/[0.06] p-3 space-y-2">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <div className="text-sm font-semibold text-[#F2F3F5]">آهنگ‌سازی چندترکی حرفه‌ای</div>
+                <p className="mt-1 text-[11px] leading-5 text-[#A4AAB6]">
+                  ساختار کامل آهنگ با درام، بیس، آکورد، گیتار، پد و ملودی مستقل؛ خروجی استاندارد MIDI قابل ویرایش.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleProfessionalCompose}
+                className="flex min-h-11 shrink-0 items-center gap-2 rounded-lg border border-[#E8A33D]/50 bg-[#E8A33D] px-3 py-2 text-xs font-bold text-[#0E0F12] hover:bg-[#F2B963] cursor-pointer"
+              >
+                <Download className="h-4 w-4" />
+                ساخت MIDI
+              </button>
+            </div>
+            {compositionReport && (
+              <div className="rounded-md bg-[#0E0F12] p-3 text-[11px] text-[#A4AAB6] space-y-1">
+                <div className="font-semibold text-[#E8A33D]">خروجی چندترکی ساخته شد</div>
+                <div dir="rtl">{compositionReport.tracks} ترک مستقل · {compositionReport.bars} میزان · {(compositionReport.bytes / 1024).toFixed(1)} کیلوبایت</div>
+                <div>برای شنیدن با صدای سازهای واقعی، فایل MIDI را در DAW یا پلیر مجهز به SoundFont باز کنید.</div>
+                {compositionReport.warnings.map((warning) => (
+                  <p key={warning} className="text-[#D8B477]">{warning}</p>
+                ))}
+              </div>
+            )}
+          </div>
 
         </section>
 
