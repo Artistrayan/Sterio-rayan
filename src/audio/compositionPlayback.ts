@@ -1,4 +1,4 @@
-import { DrumMachine, Soundfont } from 'smplr';
+import { DrumMachine, renderOffline, Soundfont } from 'smplr';
 import type { ComposerTrack, ProfessionalComposition } from './professionalComposer';
 
 type NotePlayer = {
@@ -168,4 +168,77 @@ export async function startCompositionPlayback(
     if (context.state !== 'closed') await context.close();
     throw error;
   }
+}
+
+/**
+ * Offline 48 kHz stereo rendering for a full backing mix or one isolated stem.
+ * The browser renders sample-based instruments into a real AudioBuffer; no
+ * microphone capture or real-time recording is involved.
+ */
+export async function renderCompositionWav(
+  composition: ProfessionalComposition,
+  trackId?: string,
+): Promise<Blob> {
+  const selectedTracks = trackId
+    ? composition.tracks.filter((track) => track.id === trackId)
+    : composition.tracks;
+  if (!selectedTracks.length) throw new Error('ترک انتخاب‌شده در پروژه وجود ندارد.');
+
+  const durationSeconds = (composition.totalBeats * 60) / composition.bpm + 2;
+  const result = await renderOffline(async (context) => {
+    const melodicTracks = selectedTracks.filter((track) => track.id !== 'drums');
+    const drumTrack = selectedTracks.find((track) => track.id === 'drums');
+
+    const loaded = await Promise.all(melodicTracks.map(async (track) => {
+      const instrument = Soundfont(context, {
+        instrument: getInstrumentName(track),
+        kit: 'FluidR3_GM',
+        pan: track.pan,
+        notesToLoad: { notes: Array.from(new Set(track.notes.map((note) => note.midi))) },
+      }) as unknown as NotePlayer;
+      await instrument.ready;
+      instrument.output.volume = Math.round(Math.max(0, Math.min(1.5, track.gain)) * 100);
+      return { track, instrument };
+    }));
+
+    let drums: NotePlayer | null = null;
+    let drumGroups: string[] = [];
+    if (drumTrack) {
+      drums = DrumMachine(context, { instrument: 'TR-808', pan: drumTrack.pan }) as unknown as NotePlayer;
+      await drums.ready;
+      drums.output.volume = Math.round(Math.max(0, Math.min(1.5, drumTrack.gain)) * 100);
+      drumGroups = drums.getGroupNames?.() ?? [];
+      if (!drumGroups.length) throw new Error('گروه‌های نمونه درام در دسترس نیستند.');
+    }
+
+    for (const { track, instrument } of loaded) {
+      for (const note of track.notes) {
+        instrument.start({
+          note: note.midi,
+          time: (note.startBeat * 60) / composition.bpm,
+          duration: (note.durationBeats * 60) / composition.bpm,
+          velocity: Math.max(1, Math.min(127, Math.round(note.velocity * 127))),
+        });
+      }
+    }
+
+    if (drumTrack && drums) {
+      for (const note of drumTrack.notes) {
+        const group = resolveDrumGroup(drumGroups, note.midi);
+        if (group) {
+          drums.start({
+            note: group,
+            time: (note.startBeat * 60) / composition.bpm,
+            velocity: Math.max(1, Math.min(127, Math.round(note.velocity * 127))),
+          });
+        }
+      }
+    }
+  }, {
+    duration: durationSeconds,
+    sampleRate: 48_000,
+    channels: 2,
+  });
+
+  return result.toWav16();
 }
