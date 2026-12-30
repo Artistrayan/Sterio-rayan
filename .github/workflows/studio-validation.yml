@@ -37,6 +37,8 @@ jobs:
         run: npm run test:audio-quality
       - name: Professional multi-track composer tests
         run: npm run test:composer
+      - name: Portable song project validation tests
+        run: npm run test:song-project
       - name: Persian syllable alignment tests
         run: npm run test:syllable-alignment
       - name: Real Persian WebAssembly phonemizer test

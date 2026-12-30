@@ -10,6 +10,7 @@ import type {
 import { MUSIC_PRESETS } from '../data/presets';
 import { NOTE_NAMES, PERSIAN_NOTE_NAMES, SCALE_DEFINITIONS } from '../audio/musicTheory';
 import { composeProfessionalArrangement, exportCompositionMidi } from '../audio/professionalComposer';
+import { parseRayanCompositionProject } from '../audio/songProject';
 import type { CompositionPlayback } from '../audio/compositionPlayback';
 import { WaveformView } from './VisualizerCanvases';
 
@@ -44,6 +45,7 @@ export function MusicView({
   onSeek,
 }: MusicViewProps) {
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const projectFileRef = useRef<HTMLInputElement | null>(null);
   const playbackRef = useRef<CompositionPlayback | null>(null);
   const playbackTimerRef = useRef<number | null>(null);
   const [aiGenre, setAiGenre] = useState(arrangement.genre);
@@ -188,7 +190,7 @@ export function MusicView({
     setError(null);
     setRenderState('rendering');
     try {
-      const composition = composeProfessionalArrangement(arrangement, { title: arrangement.name });
+      const composition = compositionPreview;
       const { renderCompositionWav } = await import('../audio/compositionPlayback');
       const wav = await renderCompositionWav(composition, trackId);
       const url = URL.createObjectURL(wav);
@@ -225,6 +227,26 @@ export function MusicView({
         [trackId]: { ...current, ...patch },
       },
     });
+  };
+
+  const handleImportCompositionProject = async (file?: File) => {
+    if (!file) return;
+    try {
+      const restored = parseRayanCompositionProject(await file.text());
+      onChangeArrangement(restored);
+      setAiGenre(restored.genre);
+      setAiMood(restored.mood);
+      setAiNotes(restored.notes || null);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'بارگذاری پروژه ناموفق بود.');
+    }
+  };
+
+  const handleResetTrackMix = () => {
+    const next = { ...arrangement };
+    delete next.trackMix;
+    onChangeArrangement(next);
   };
 
   const handleExportCompositionProject = () => {
@@ -431,6 +453,24 @@ export function MusicView({
                 <option value="pad">پد</option>
                 <option value="lead">ملودی</option>
               </select>
+              <input
+                ref={projectFileRef}
+                type="file"
+                accept=".json,application/json"
+                className="hidden"
+                onChange={(event) => {
+                  void handleImportCompositionProject(event.target.files?.[0]);
+                  event.target.value = '';
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => projectFileRef.current?.click()}
+                className="flex min-h-11 shrink-0 items-center gap-2 rounded-lg border border-white/15 bg-[#20242D] px-3 py-2 text-xs font-bold text-[#F2F3F5] hover:bg-[#2A303B] cursor-pointer"
+              >
+                <Upload className="h-4 w-4" />
+                بازکردن پروژه
+              </button>
               <button
                 type="button"
                 onClick={handleExportCompositionProject}
@@ -451,7 +491,7 @@ export function MusicView({
             <div className="rounded-md border border-white/[0.08] bg-[#0E0F12] p-3 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="text-xs font-semibold text-[#F2F3F5]">میکسر ترک‌های ساز</div>
-                <div className="text-[10px] text-[#7D8492]">Gain · Pan · Mute</div>
+                <button type="button" onClick={handleResetTrackMix} className="text-[10px] text-[#E8A33D] hover:text-[#F2B963]">بازنشانی میکسر</button>
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {compositionPreview.tracks.map((track) => (

@@ -1,0 +1,87 @@
+import type { MusicalKey, MusicArrangement, ScaleType } from '../types/studio';
+import { NOTE_NAMES, SCALE_DEFINITIONS } from './musicTheory';
+
+const TRACK_IDS = ['drums', 'bass', 'harmony', 'guitar', 'pad', 'lead'] as const;
+type TrackId = typeof TRACK_IDS[number];
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isBinaryPattern(value: unknown): value is number[] {
+  return Array.isArray(value)
+    && value.length === 16
+    && value.every((step) => step === 0 || step === 1);
+}
+
+function isTrackMix(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  return TRACK_IDS.every((id) => {
+    const mix = value[id];
+    if (mix === undefined) return true;
+    if (!isRecord(mix)) return false;
+    return typeof mix.gain === 'number'
+      && Number.isFinite(mix.gain)
+      && mix.gain >= 0
+      && mix.gain <= 1.5
+      && typeof mix.pan === 'number'
+      && Number.isFinite(mix.pan)
+      && mix.pan >= -1
+      && mix.pan <= 1
+      && typeof mix.muted === 'boolean';
+  });
+}
+
+function isArrangement(value: unknown): value is MusicArrangement {
+  if (!isRecord(value) || !isRecord(value.drums)) return false;
+  const key = value.key as MusicalKey;
+  const scale = value.scale as ScaleType;
+  const chordDegrees = value.chordDegrees;
+  return typeof value.id === 'string'
+    && typeof value.name === 'string'
+    && typeof value.genre === 'string'
+    && typeof value.mood === 'string'
+    && typeof value.bpm === 'number'
+    && Number.isFinite(value.bpm)
+    && value.bpm >= 50
+    && value.bpm <= 220
+    && NOTE_NAMES.includes(key)
+    && Object.prototype.hasOwnProperty.call(SCALE_DEFINITIONS, scale)
+    && (value.meter === '4/4' || value.meter === '6/8')
+    && Array.isArray(chordDegrees)
+    && chordDegrees.length === 4
+    && chordDegrees.every((degree) => Number.isInteger(degree) && degree >= 0 && degree <= 6)
+    && isBinaryPattern(value.drums.kick)
+    && isBinaryPattern(value.drums.snare)
+    && isBinaryPattern(value.drums.hihat)
+    && isBinaryPattern(value.drums.perc)
+    && typeof value.chordsMuted === 'boolean'
+    && typeof value.bassMuted === 'boolean'
+    && typeof value.arpMuted === 'boolean'
+    && typeof value.drumsMuted === 'boolean'
+    && (value.sourceMode === 'synth' || value.sourceMode === 'upload')
+    && (value.uploadedFileName === null || typeof value.uploadedFileName === 'string')
+    && typeof value.uploadStartOffset === 'number'
+    && Number.isFinite(value.uploadStartOffset)
+    && value.uploadStartOffset >= 0
+    && (value.notes === undefined || typeof value.notes === 'string')
+    && (value.trackMix === undefined || isTrackMix(value.trackMix));
+}
+
+/** Parse and validate an exported Rayan Studio project before applying it to live state. */
+export function parseRayanCompositionProject(source: string): MusicArrangement {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(source);
+  } catch {
+    throw new Error('فایل پروژه JSON معتبر نیست.');
+  }
+
+  if (!isRecord(parsed)
+    || parsed.format !== 'rayan-studio-composition'
+    || parsed.version !== 1
+    || !isArrangement(parsed.arrangement)) {
+    throw new Error('ساختار پروژه رایان معتبر نیست یا نسخه آن پشتیبانی نمی‌شود.');
+  }
+  return parsed.arrangement;
+}
