@@ -27,10 +27,10 @@ export function updateVocalWordTimingPlan(
 
   const events = plan.events.map((event, eventIndex) => {
     if (eventIndex !== index) return event;
-    const onsetBeat = patch.onsetBeat === undefined
+    const onsetBeat = patch.onsetBeat === undefined || !Number.isFinite(patch.onsetBeat)
       ? event.onsetBeat
       : Math.max(0, Math.min(4096, patch.onsetBeat));
-    const durationBeats = patch.durationBeats === undefined
+    const durationBeats = patch.durationBeats === undefined || !Number.isFinite(patch.durationBeats)
       ? event.durationBeats
       : Math.max(0.05, Math.min(16, patch.durationBeats));
     return { ...event, onsetBeat, durationBeats };
