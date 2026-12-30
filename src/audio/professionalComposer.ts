@@ -126,7 +126,7 @@ function applyVocalRhythmGuide(
     phrase.forEach((event, index) => {
       if (event.onsetBeat >= totalBeats) return;
       const start = Math.max(0, event.onsetBeat);
-      const duration = Math.min(event.durationBeats * 0.92, totalBeats - start);
+      const duration = Number(Math.min(event.durationBeats * 0.92, totalBeats - start).toFixed(4));
       if (duration < 0.04) return;
       const degree = rootDegree + contour[index % contour.length];
       const octave = index % 5 === 4 ? 5 : 4;
