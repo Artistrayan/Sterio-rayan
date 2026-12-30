@@ -781,14 +781,15 @@ export async function renderMasterWav(params: {
   } = params;
 
   const sr = 44100;
-  const barSec = (60 / arrangement.bpm) * 4;
+  const beatsPerBar = arrangement.meter === '6/8' ? 3 : 4;
+  const barSec = (60 / Math.max(50, arrangement.bpm)) * beatsPerBar;
   const minDur = Math.max(barSec * 4, 10);
   const vocalDur = vocalBuffer ? vocalBuffer.duration + 2.2 : 0;
   const backingDur =
     !vocalOnly && arrangement.sourceMode === 'upload' && backingBuffer
       ? Math.max(0, backingBuffer.duration - arrangement.uploadStartOffset)
       : 0;
-  const duration = Math.min(360, Math.max(minDur, vocalDur || backingDur || minDur));
+  const duration = Math.min(360, Math.max(minDur, vocalDur, backingDur));
 
   const offline = new OfflineAudioContext(2, Math.ceil(duration * sr), sr);
 
