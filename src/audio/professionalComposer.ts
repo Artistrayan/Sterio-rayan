@@ -335,7 +335,12 @@ export function composeProfessionalArrangement(
   if (rhythmPlan) {
     if (rhythmPlan.bpm !== bpm || rhythmPlan.meter !== meter) {
       compositionWarnings.push('طرح ریتم خواندن با سرعت یا میزان فعلی تنظیم هماهنگ نیست؛ برای ساخت ملودی راهنما، پیشنهاد ریتم را دوباره تولید کن.');
+    } else if (arrangement.noteEdits?.lead !== undefined) {
+      compositionWarnings.push('نت‌های دستی ترک ملودی فعال هستند و بر ملودی راهنمای خودکار ریتم خواندن اولویت دارند.');
     } else {
+      // The vocal rhythm is the lead's source of truth when no manual lead edit exists.
+      // Remove the generic generated motif so the guide contains exactly the word-timed notes.
+      lead.notes = [];
       const guideCount = applyVocalRhythmGuide(lead, rhythmPlan, progression, arrangement.key, arrangement.scale, barCursor * beatsPerBar);
       if (guideCount > 0) {
         compositionWarnings.push('ملودی راهنمای ساز بر اساس زمان‌بندی واژه‌ها ساخته شد؛ این خروجی صدای خواننده نیست و برای اجرای نهایی باید ملودی بازبینی شود.');
