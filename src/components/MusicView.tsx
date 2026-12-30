@@ -56,6 +56,8 @@ export function MusicView({
   const [compositionReport, setCompositionReport] = useState<{ bars: number; tracks: number; bytes: number; warnings: string[] } | null>(null);
   const [playbackState, setPlaybackState] = useState<'idle' | 'loading' | 'playing'>('idle');
   const [sampleProgress, setSampleProgress] = useState({ loaded: 0, total: 0, instrument: '' });
+  const [renderState, setRenderState] = useState<'idle' | 'rendering'>('idle');
+  const [selectedStem, setSelectedStem] = useState('lead');
 
   const toggleDrumStep = (row: 'kick' | 'snare' | 'hihat' | 'perc', step: number) => {
     const nextRow = [...arrangement.drums[row]];
@@ -173,6 +175,30 @@ export function MusicView({
     } catch (e) {
       setPlaybackState('idle');
       setError(e instanceof Error ? e.message : 'بارگذاری سازها یا پخش آهنگ ناموفق بود.');
+    }
+  };
+
+  const handleRenderCompositionWav = async (trackId?: string) => {
+    if (renderState === 'rendering') return;
+    setError(null);
+    setRenderState('rendering');
+    try {
+      const composition = composeProfessionalArrangement(arrangement, { title: arrangement.name });
+      const { renderCompositionWav } = await import('../audio/compositionPlayback');
+      const wav = await renderCompositionWav(composition, trackId);
+      const url = URL.createObjectURL(wav);
+      const link = document.createElement('a');
+      const safeName = (arrangement.name || 'rayan-composition').replace(/[^\\u0600-\\u06FFa-zA-Z0-9_-]+/g, '-');
+      link.href = url;
+      link.download = `${safeName}-${trackId || 'full-mix'}-48k.wav`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'رندر WAV ناموفق بود.');
+    } finally {
+      setRenderState('idle');
     }
   };
 
@@ -331,6 +357,37 @@ export function MusicView({
               </button>
               <button
                 type="button"
+                onClick={() => void handleRenderCompositionWav()}
+                disabled={renderState === 'rendering' || playbackState === 'loading'}
+                className="flex min-h-11 shrink-0 items-center gap-2 rounded-lg border border-[#E8A33D]/35 bg-[#20242D] px-3 py-2 text-xs font-bold text-[#F2F3F5] hover:bg-[#2A303B] disabled:opacity-50 cursor-pointer"
+              >
+                {renderState === 'rendering' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                خروجی WAV میکس
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleRenderCompositionWav(selectedStem)}
+                disabled={renderState === 'rendering' || playbackState === 'loading'}
+                className="flex min-h-11 shrink-0 items-center gap-2 rounded-lg border border-white/15 bg-[#20242D] px-3 py-2 text-xs font-bold text-[#F2F3F5] hover:bg-[#2A303B] disabled:opacity-50 cursor-pointer"
+              >
+                <Download className="h-4 w-4" />
+                خروجی Stem
+              </button>
+              <select
+                value={selectedStem}
+                onChange={(event) => setSelectedStem(event.target.value)}
+                aria-label="انتخاب ترک برای خروجی مستقل"
+                className="min-h-11 rounded-lg border border-white/15 bg-[#0E0F12] px-2 text-xs text-[#F2F3F5]"
+              >
+                <option value="drums">درام</option>
+                <option value="bass">بیس</option>
+                <option value="harmony">پیانو و آکورد</option>
+                <option value="guitar">گیتار</option>
+                <option value="pad">پد</option>
+                <option value="lead">ملودی</option>
+              </select>
+              <button
+                type="button"
                 onClick={handleProfessionalCompose}
                 className="flex min-h-11 shrink-0 items-center gap-2 rounded-lg border border-[#E8A33D]/50 bg-[#E8A33D] px-3 py-2 text-xs font-bold text-[#0E0F12] hover:bg-[#F2B963] cursor-pointer"
               >
@@ -338,6 +395,11 @@ export function MusicView({
                 ساخت MIDI
               </button>
             </div>
+            {renderState === 'rendering' && (
+              <div className="rounded-md border border-[#E8A33D]/25 bg-[#0E0F12] p-3 text-[11px] text-[#E8A33D]">
+                رندر WAV با موتور نمونه‌برداری‌شده در حال انجام است؛ برای آهنگ کامل ممکن است روی گوشی چند دقیقه زمان ببرد.
+              </div>
+            )}
             {playbackState === 'loading' && (
               <div className="rounded-md bg-[#0E0F12] p-3 text-[11px] text-[#A4AAB6]">
                 <div className="mb-2 flex items-center justify-between gap-2">
@@ -358,7 +420,7 @@ export function MusicView({
               <div className="rounded-md bg-[#0E0F12] p-3 text-[11px] text-[#A4AAB6] space-y-1">
                 <div className="font-semibold text-[#E8A33D]">خروجی چندترکی ساخته شد</div>
                 <div dir="rtl">{compositionReport.tracks} ترک مستقل · {compositionReport.bars} میزان · {(compositionReport.bytes / 1024).toFixed(1)} کیلوبایت</div>
-                <div>برای ویرایش حرفه‌ای، فایل MIDI را در DAW باز کن؛ پخش نمونه‌ای داخل استودیو هم از دکمه بالا در دسترس است.</div>
+                <div>MIDI چندترکی، WAV میکس استریو ۴۸ کیلوهرتز و خروجی WAV مستقل هر ساز در دسترس‌اند.</div>
                 {compositionReport.warnings.map((warning) => (
                   <p key={warning} className="text-[#D8B477]">{warning}</p>
                 ))}
