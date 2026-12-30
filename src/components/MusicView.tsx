@@ -13,7 +13,8 @@ import { composeProfessionalArrangement, exportCompositionMidi } from '../audio/
 import { parseRayanCompositionProject } from '../audio/songProject';
 import { proposeVocalRhythm } from '../audio/vocalRhythmEngine';
 import { phonemizePersianLyricsLocal } from '../lib/persianPhonemizer';
-import type { VocalDeliveryStyle } from '../types/studio';
+import type { VocalDeliveryStyle, VocalWordEvent } from '../types/studio';
+import { parseBeatInput, updateVocalWordTimingPlan } from '../audio/vocalRhythmTiming';
 import type { CompositionPlayback } from '../audio/compositionPlayback';
 import { WaveformView } from './VisualizerCanvases';
 
@@ -166,24 +167,9 @@ export function MusicView({
   const updateVocalWordTiming = (index: number, patch: { onsetBeat?: number; durationBeats?: number }) => {
     const plan = arrangement.vocalRhythmPlan;
     if (!plan) return;
-    const events = plan.events.map((event, eventIndex) => eventIndex === index
-      ? {
-          ...event,
-          onsetBeat: patch.onsetBeat === undefined
-            ? event.onsetBeat
-            : Math.max(0, Math.min(4096, patch.onsetBeat)),
-          durationBeats: patch.durationBeats === undefined
-            ? event.durationBeats
-            : Math.max(0.05, Math.min(16, patch.durationBeats)),
-        }
-      : event);
-    const totalBeats = events.reduce(
-      (end, event) => Math.max(end, event.onsetBeat + event.durationBeats + event.pauseAfterBeats),
-      0,
-    );
     onChangeArrangement({
       ...arrangement,
-      vocalRhythmPlan: { ...plan, events, totalBeats: Number(totalBeats.toFixed(4)) },
+      vocalRhythmPlan: updateVocalWordTimingPlan(plan, index, patch),
     });
   };
 
@@ -428,15 +414,11 @@ export function MusicView({
             <div className="max-h-40 overflow-y-auto rounded-lg border border-white/[0.08] bg-[#0E0F12] p-3">
               <div className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">
                 {arrangement.vocalRhythmPlan.events.map((event, index) => (
-                  <div key={event.tokenIndex + '-' + index} className="grid grid-cols-[minmax(0,1fr)_5.5rem_5.5rem] items-center gap-2 rounded-md bg-white/[0.03] px-2 py-1.5 text-xs">
-                    <span className="min-w-0 truncate text-[#F2F3F5]" title={event.text}>{event.text}</span>
-                    <label className="text-[9px] text-[#9AA1AE]">شروع
-                      <input aria-label={`شروع واژه ${event.text} بر حسب ضرب`} type="number" min="0" max="4096" step="0.25" value={Number(event.onsetBeat.toFixed(3))} onChange={(change) => updateVocalWordTiming(index, { onsetBeat: Number(change.target.value) || 0 })} className="mt-1 w-full rounded bg-[#171A20] px-1.5 py-1 text-[11px] text-white" />
-                    </label>
-                    <label className="text-[9px] text-[#9AA1AE]">کشش
-                      <input aria-label={`کشش واژه ${event.text} بر حسب ضرب`} type="number" min="0.05" max="16" step="0.25" value={Number(event.durationBeats.toFixed(3))} onChange={(change) => updateVocalWordTiming(index, { durationBeats: Number(change.target.value) || 0.05 })} className="mt-1 w-full rounded bg-[#171A20] px-1.5 py-1 text-[11px] text-white" />
-                    </label>
-                  </div>
+                  <VocalWordTimingFields
+                    key={event.tokenIndex + '-' + index}
+                    event={event}
+                    onCommit={(patch) => updateVocalWordTiming(index, patch)}
+                  />
                 ))}
               </div>
             </div>
@@ -972,6 +954,63 @@ export function MusicView({
           </div>
         </section>
       )}
+    </div>
+  );
+}
+
+interface VocalWordTimingFieldsProps {
+  event: VocalWordEvent;
+  onCommit: (patch: { onsetBeat?: number; durationBeats?: number }) => void;
+}
+
+function VocalWordTimingFields({ event, onCommit }: VocalWordTimingFieldsProps) {
+  const [onsetDraft, setOnsetDraft] = useState(String(event.onsetBeat));
+  const [durationDraft, setDurationDraft] = useState(String(event.durationBeats));
+
+  useEffect(() => {
+    setOnsetDraft(String(event.onsetBeat));
+    setDurationDraft(String(event.durationBeats));
+  }, [event.onsetBeat, event.durationBeats]);
+
+  const commit = (field: 'onsetBeat' | 'durationBeats', value: string) => {
+    const parsed = parseBeatInput(value);
+    if (parsed === null) {
+      setOnsetDraft(String(event.onsetBeat));
+      setDurationDraft(String(event.durationBeats));
+      return;
+    }
+    onCommit(field === 'onsetBeat' ? { onsetBeat: parsed } : { durationBeats: parsed });
+  };
+
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)_5.5rem_5.5rem] items-center gap-2 rounded-md bg-white/[0.03] px-2 py-1.5 text-xs">
+      <span className="min-w-0 truncate text-[#F2F3F5]" title={event.text}>{event.text}</span>
+      <label className="text-[9px] text-[#9AA1AE]">شروع
+        <input
+          aria-label={`شروع واژه ${event.text} بر حسب ضرب`}
+          type="text"
+          inputMode="decimal"
+          dir="ltr"
+          value={onsetDraft}
+          onChange={(change) => setOnsetDraft(change.target.value)}
+          onBlur={() => commit('onsetBeat', onsetDraft)}
+          onKeyDown={(key) => { if (key.key === 'Enter') key.currentTarget.blur(); }}
+          className="mt-1 w-full rounded bg-[#171A20] px-1.5 py-1 text-[11px] text-white"
+        />
+      </label>
+      <label className="text-[9px] text-[#9AA1AE]">کشش
+        <input
+          aria-label={`کشش واژه ${event.text} بر حسب ضرب`}
+          type="text"
+          inputMode="decimal"
+          dir="ltr"
+          value={durationDraft}
+          onChange={(change) => setDurationDraft(change.target.value)}
+          onBlur={() => commit('durationBeats', durationDraft)}
+          onKeyDown={(key) => { if (key.key === 'Enter') key.currentTarget.blur(); }}
+          className="mt-1 w-full rounded bg-[#171A20] px-1.5 py-1 text-[11px] text-white"
+        />
+      </label>
     </div>
   );
 }
