@@ -175,10 +175,10 @@ export async function startCompositionPlayback(
  * The browser renders sample-based instruments into a real AudioBuffer; no
  * microphone capture or real-time recording is involved.
  */
-export async function renderCompositionWav(
+export async function renderCompositionAudioBuffer(
   composition: ProfessionalComposition,
   trackId?: string,
-): Promise<Blob> {
+): Promise<AudioBuffer> {
   const selectedTracks = trackId
     ? composition.tracks.filter((track) => track.id === trackId)
     : composition.tracks;
@@ -240,5 +240,14 @@ export async function renderCompositionWav(
     channels: 2,
   });
 
-  return result.toWav16();
+  return result.audioBuffer;
+}
+
+export async function renderCompositionWav(
+  composition: ProfessionalComposition,
+  trackId?: string,
+): Promise<Blob> {
+  const buffer = await renderCompositionAudioBuffer(composition, trackId);
+  const { audioBufferToWavBlob } = await import('./dspEngine');
+  return audioBufferToWavBlob(buffer);
 }
