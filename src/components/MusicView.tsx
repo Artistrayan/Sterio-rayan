@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { aiRequest } from '../lib/aiClient';
-import { Download, Loader2, Music2, Sparkles, Trash2, Upload, Volume2, VolumeX } from 'lucide-react';
+import { Download, Loader2, Music2, Play, Square, Sparkles, Trash2, Upload, Volume2, VolumeX } from 'lucide-react';
 import type {
   MusicalKey,
   MusicArrangement,
@@ -9,6 +9,7 @@ import type {
 import { MUSIC_PRESETS } from '../data/presets';
 import { NOTE_NAMES, PERSIAN_NOTE_NAMES, SCALE_DEFINITIONS } from '../audio/musicTheory';
 import { composeProfessionalArrangement, exportCompositionMidi } from '../audio/professionalComposer';
+import { startCompositionPlayback, type CompositionPlayback } from '../audio/compositionPlayback';
 import { WaveformView } from './VisualizerCanvases';
 
 interface MusicViewProps {
@@ -42,6 +43,8 @@ export function MusicView({
   onSeek,
 }: MusicViewProps) {
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const playbackRef = useRef<CompositionPlayback | null>(null);
+  const playbackTimerRef = useRef<number | null>(null);
   const [aiGenre, setAiGenre] = useState(arrangement.genre);
   const [aiMood, setAiMood] = useState(arrangement.mood);
   const [energy, setEnergy] = useState(65);
@@ -51,6 +54,8 @@ export function MusicView({
   const [aiNotes, setAiNotes] = useState<string | null>(arrangement.notes || null);
   const [isUploading, setIsUploading] = useState(false);
   const [compositionReport, setCompositionReport] = useState<{ bars: number; tracks: number; bytes: number; warnings: string[] } | null>(null);
+  const [playbackState, setPlaybackState] = useState<'idle' | 'loading' | 'playing'>('idle');
+  const [sampleProgress, setSampleProgress] = useState({ loaded: 0, total: 0, instrument: '' });
 
   const toggleDrumStep = (row: 'kick' | 'snare' | 'hihat' | 'perc', step: number) => {
     const nextRow = [...arrangement.drums[row]];
@@ -116,6 +121,57 @@ export function MusicView({
       setError(e instanceof Error ? e.message : 'مشکلی در ارتباط با سرور پیش آمد.');
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const stopProfessionalPlayback = async () => {
+    if (playbackTimerRef.current !== null) {
+      window.clearTimeout(playbackTimerRef.current);
+      playbackTimerRef.current = null;
+    }
+    const active = playbackRef.current;
+    playbackRef.current = null;
+    if (active) await active.stop();
+    setPlaybackState('idle');
+  };
+
+  useEffect(() => () => {
+    if (playbackTimerRef.current !== null) window.clearTimeout(playbackTimerRef.current);
+    const active = playbackRef.current;
+    playbackRef.current = null;
+    if (active) void active.stop();
+  }, []);
+
+  const handleProfessionalPlayback = async () => {
+    if (playbackState === 'loading' || playbackState === 'playing') {
+      await stopProfessionalPlayback();
+      return;
+    }
+    setError(null);
+    setPlaybackState('loading');
+    setSampleProgress({ loaded: 0, total: 0, instrument: '' });
+    try {
+      const composition = composeProfessionalArrangement(arrangement, { title: arrangement.name });
+      const player = await startCompositionPlayback(composition, {
+        soundfontKit: 'FluidR3_GM',
+        onLoadProgress: (loaded, total, instrument) => {
+          setSampleProgress({ loaded, total, instrument });
+        },
+      });
+      playbackRef.current = player;
+      setCompositionReport((previous) => previous ?? {
+        bars: composition.totalBars,
+        tracks: composition.tracks.length,
+        bytes: 0,
+        warnings: composition.warnings,
+      });
+      setPlaybackState('playing');
+      playbackTimerRef.current = window.setTimeout(() => {
+        void stopProfessionalPlayback();
+      }, (player.durationSeconds + 0.8) * 1000);
+    } catch (e) {
+      setPlaybackState('idle');
+      setError(e instanceof Error ? e.message : 'بارگذاری سازها یا پخش آهنگ ناموفق بود.');
     }
   };
 
@@ -265,6 +321,15 @@ export function MusicView({
               </div>
               <button
                 type="button"
+                onClick={() => void handleProfessionalPlayback()}
+                disabled={playbackState === 'loading'}
+                className="flex min-h-11 shrink-0 items-center gap-2 rounded-lg border border-white/15 bg-[#20242D] px-3 py-2 text-xs font-bold text-[#F2F3F5] hover:bg-[#2A303B] disabled:opacity-60 cursor-pointer"
+              >
+                {playbackState === 'playing' ? <Square className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                {playbackState === 'loading' ? 'بارگذاری سازها…' : playbackState === 'playing' ? 'توقف پخش' : 'پخش با ساز واقعی'}
+              </button>
+              <button
+                type="button"
                 onClick={handleProfessionalCompose}
                 className="flex min-h-11 shrink-0 items-center gap-2 rounded-lg border border-[#E8A33D]/50 bg-[#E8A33D] px-3 py-2 text-xs font-bold text-[#0E0F12] hover:bg-[#F2B963] cursor-pointer"
               >
@@ -272,11 +337,27 @@ export function MusicView({
                 ساخت MIDI
               </button>
             </div>
+            {playbackState === 'loading' && (
+              <div className="rounded-md bg-[#0E0F12] p-3 text-[11px] text-[#A4AAB6]">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <span>بارگذاری نمونه‌های واقعی سازها{sampleProgress.instrument ? ` · ${sampleProgress.instrument}` : ''}</span>
+                  <span>{sampleProgress.loaded}/{sampleProgress.total || '…'}</span>
+                </div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
+                  <div className="h-full rounded-full bg-[#E8A33D] transition-all" style={{ width: sampleProgress.total ? `${(sampleProgress.loaded / sampleProgress.total) * 100}%` : '8%' }} />
+                </div>
+              </div>
+            )}
+            {playbackState === 'playing' && (
+              <div className="rounded-md border border-[#E8A33D]/25 bg-[#0E0F12] p-2 text-[11px] text-[#E8A33D]">
+                پخش چندترکی با نمونه‌های صوتی واقعی فعال است. برای توقف، دکمه توقف پخش را بزن.
+              </div>
+            )}
             {compositionReport && (
               <div className="rounded-md bg-[#0E0F12] p-3 text-[11px] text-[#A4AAB6] space-y-1">
                 <div className="font-semibold text-[#E8A33D]">خروجی چندترکی ساخته شد</div>
                 <div dir="rtl">{compositionReport.tracks} ترک مستقل · {compositionReport.bars} میزان · {(compositionReport.bytes / 1024).toFixed(1)} کیلوبایت</div>
-                <div>برای شنیدن با صدای سازهای واقعی، فایل MIDI را در DAW یا پلیر مجهز به SoundFont باز کنید.</div>
+                <div>برای ویرایش حرفه‌ای، فایل MIDI را در DAW باز کن؛ پخش نمونه‌ای داخل استودیو هم از دکمه بالا در دسترس است.</div>
                 {compositionReport.warnings.map((warning) => (
                   <p key={warning} className="text-[#D8B477]">{warning}</p>
                 ))}
