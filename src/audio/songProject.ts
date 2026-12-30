@@ -47,6 +47,29 @@ function isNoteEdits(value: unknown): boolean {
   });
 }
 
+
+function isVocalRhythmPlan(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  if (value.version !== 1 || value.engine !== 'rayan-vocal-rhythm'
+    || typeof value.sourceEngine !== 'string' || typeof value.sourceEngineVersion !== 'string'
+    || typeof value.bpm !== 'number' || !Number.isFinite(value.bpm) || value.bpm < 50 || value.bpm > 220
+    || (value.meter !== '4/4' && value.meter !== '6/8')
+    || !['conversational', 'legato', 'rhythmic'].includes(String(value.style))
+    || typeof value.totalBeats !== 'number' || !Number.isFinite(value.totalBeats) || value.totalBeats < 0
+    || !Array.isArray(value.events) || value.events.length > 960
+    || !Array.isArray(value.warnings) || value.warnings.length > 12
+    || !value.warnings.every((warning) => typeof warning === 'string' && warning.length <= 500)) return false;
+  return value.events.every((event) => isRecord(event)
+    && Number.isInteger(event.tokenIndex) && Number(event.tokenIndex) >= 0
+    && typeof event.text === 'string' && event.text.length <= 128
+    && typeof event.ipa === 'string' && event.ipa.length <= 256
+    && typeof event.onsetBeat === 'number' && Number.isFinite(event.onsetBeat) && event.onsetBeat >= 0
+    && typeof event.durationBeats === 'number' && Number.isFinite(event.durationBeats) && event.durationBeats > 0 && event.durationBeats <= 16
+    && typeof event.pauseAfterBeats === 'number' && Number.isFinite(event.pauseAfterBeats) && event.pauseAfterBeats >= 0 && event.pauseAfterBeats <= 4
+    && Number.isInteger(event.phraseIndex) && Number(event.phraseIndex) >= 0
+    && event.confidence === 'heuristic');
+}
+
 function isArrangement(value: unknown): value is MusicArrangement {
   if (!isRecord(value) || !isRecord(value.drums)) return false;
   const key = value.key as MusicalKey;
@@ -81,7 +104,8 @@ function isArrangement(value: unknown): value is MusicArrangement {
     && value.uploadStartOffset >= 0
     && (value.notes === undefined || typeof value.notes === 'string')
     && (value.trackMix === undefined || isTrackMix(value.trackMix))
-    && (value.noteEdits === undefined || isNoteEdits(value.noteEdits));
+    && (value.noteEdits === undefined || isNoteEdits(value.noteEdits))
+    && (value.vocalRhythmPlan === undefined || isVocalRhythmPlan(value.vocalRhythmPlan));
 }
 
 /** Parse and validate an exported Rayan Studio project before applying it to live state. */

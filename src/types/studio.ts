@@ -120,6 +120,33 @@ export interface EditableComposerNote {
 
 export type ComposerTrackId = 'drums' | 'bass' | 'harmony' | 'guitar' | 'pad' | 'lead';
 
+export type VocalDeliveryStyle = 'conversational' | 'legato' | 'rhythmic';
+
+export interface VocalWordEvent {
+  tokenIndex: number;
+  text: string;
+  ipa: string;
+  onsetBeat: number;
+  durationBeats: number;
+  pauseAfterBeats: number;
+  phraseIndex: number;
+  confidence: 'heuristic';
+}
+
+export interface VocalRhythmPlan {
+  version: 1;
+  engine: 'rayan-vocal-rhythm';
+  sourceEngine: string;
+  sourceEngineVersion: string;
+  bpm: number;
+  meter: '4/4' | '6/8';
+  style: VocalDeliveryStyle;
+  events: VocalWordEvent[];
+  totalBeats: number;
+  warnings: string[];
+}
+
+
 export interface InstrumentMixSettings {
   gain: number;
   pan: number;
@@ -147,6 +174,7 @@ export interface MusicArrangement {
   notes?: string;
   trackMix?: Partial<Record<ComposerTrackId, InstrumentMixSettings>>;
   noteEdits?: Partial<Record<ComposerTrackId, EditableComposerNote[]>>;
+  vocalRhythmPlan?: VocalRhythmPlan;
 }
 
 export interface LyricPreset {

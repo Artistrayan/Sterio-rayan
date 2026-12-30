@@ -11,6 +11,9 @@ import { MUSIC_PRESETS } from '../data/presets';
 import { NOTE_NAMES, PERSIAN_NOTE_NAMES, SCALE_DEFINITIONS } from '../audio/musicTheory';
 import { composeProfessionalArrangement, exportCompositionMidi } from '../audio/professionalComposer';
 import { parseRayanCompositionProject } from '../audio/songProject';
+import { proposeVocalRhythm } from '../audio/vocalRhythmEngine';
+import { phonemizePersianLyricsLocal } from '../lib/persianPhonemizer';
+import type { VocalDeliveryStyle } from '../types/studio';
 import type { CompositionPlayback } from '../audio/compositionPlayback';
 import { WaveformView } from './VisualizerCanvases';
 
@@ -62,6 +65,9 @@ export function MusicView({
   const [renderState, setRenderState] = useState<'idle' | 'rendering'>('idle');
   const [selectedStem, setSelectedStem] = useState('lead');
   const [selectedEditTrack, setSelectedEditTrack] = useState<'lead' | 'harmony' | 'guitar' | 'bass' | 'pad' | 'drums'>('lead');
+  const [rhythmStyle, setRhythmStyle] = useState<VocalDeliveryStyle>(arrangement.vocalRhythmPlan?.style ?? 'conversational');
+  const [rhythmLoading, setRhythmLoading] = useState(false);
+  const [rhythmError, setRhythmError] = useState<string | null>(null);
   const compositionPreview = useMemo(
     () => composeProfessionalArrangement(arrangement, { title: arrangement.name }),
     [arrangement],
@@ -131,6 +137,29 @@ export function MusicView({
       setError(e instanceof Error ? e.message : 'مشکلی در ارتباط با سرور پیش آمد.');
     } finally {
       setIsLoading(false);
+    }
+  };
+
+
+  const handleProposeVocalRhythm = async () => {
+    if (!lyrics.trim()) {
+      setRhythmError('ابتدا متن ترانه را وارد کن.');
+      return;
+    }
+    setRhythmLoading(true);
+    setRhythmError(null);
+    try {
+      const phonemization = await phonemizePersianLyricsLocal(lyrics);
+      const plan = proposeVocalRhythm(phonemization, {
+        bpm: arrangement.bpm,
+        meter: arrangement.meter,
+        style: rhythmStyle,
+      });
+      onChangeArrangement({ ...arrangement, vocalRhythmPlan: plan });
+    } catch (cause) {
+      setRhythmError(cause instanceof Error ? cause.message : 'ساخت پیشنهاد ریتم خواندن ناموفق بود.');
+    } finally {
+      setRhythmLoading(false);
     }
   };
 
@@ -346,6 +375,46 @@ export function MusicView({
 
   return (
     <div className="space-y-6">
+
+      <section className="rounded-xl border border-[#E8A33D]/25 bg-[#15171C] p-5 space-y-4">
+        <div>
+          <h2 className="text-sm font-semibold text-[#F2F3F5]">پیشنهاد مستقل ریتم خواندن ترانه</h2>
+          <p className="mt-1 text-xs leading-5 text-[#A4AAB6]">زمان‌بندی واژه‌ها با آوانویسی فارسی واقعی؛ این پیشنهاد جدا از ساخت سازبندی است و در فایل پروژه ذخیره می‌شود.</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <select value={rhythmStyle} onChange={(event) => setRhythmStyle(event.target.value as VocalDeliveryStyle)} className="min-h-10 rounded-lg border border-white/10 bg-[#0E0F12] px-3 text-xs text-white" aria-label="سبک اجرای آوازی">
+            <option value="conversational">محاوره‌ای و طبیعی</option>
+            <option value="legato">کشیده و پیوسته</option>
+            <option value="rhythmic">ریتمیک و ضربی</option>
+          </select>
+          <button type="button" onClick={() => void handleProposeVocalRhythm()} disabled={rhythmLoading} className="flex min-h-10 items-center gap-2 rounded-lg bg-[#E8A33D] px-4 py-2 text-xs font-bold text-[#0E0F12] disabled:opacity-60">
+            {rhythmLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Music2 className="h-4 w-4" />}
+            {rhythmLoading ? 'تحلیل آوایی و زمان‌بندی…' : 'پیشنهاد ریتم خواندن'}
+          </button>
+          {arrangement.vocalRhythmPlan && <span className="text-[11px] text-[#A4AAB6]">ذخیره‌شده: {arrangement.vocalRhythmPlan.events.length} واژه · {arrangement.vocalRhythmPlan.bpm} BPM</span>}
+        </div>
+        {rhythmError && <p role="alert" className="text-xs text-[#F4A6A6]">{rhythmError}</p>}
+        {arrangement.vocalRhythmPlan && (
+          <div className="space-y-2">
+            <div className="flex flex-wrap gap-2 text-[11px] text-[#A4AAB6]">
+              <span>میزان {arrangement.vocalRhythmPlan.meter}</span>
+              <span>·</span><span>مدت {arrangement.vocalRhythmPlan.totalBeats.toFixed(1)} ضرب</span>
+              <span>·</span><span>موتور {arrangement.vocalRhythmPlan.sourceEngine}</span>
+            </div>
+            <div className="max-h-40 overflow-y-auto rounded-lg border border-white/[0.08] bg-[#0E0F12] p-3">
+              <div className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">
+                {arrangement.vocalRhythmPlan.events.map((event, index) => (
+                  <div key={event.tokenIndex + '-' + index} className="flex items-center justify-between gap-2 text-xs">
+                    <span className="text-[#F2F3F5]">{event.text}</span>
+                    <span dir="ltr" className="font-mono text-[#E8A33D]">{event.onsetBeat.toFixed(2)} → {(event.onsetBeat + event.durationBeats).toFixed(2)}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+            {arrangement.vocalRhythmPlan.warnings.map((warning, index) => <p key={index} className="text-[10px] leading-5 text-[#C6A875]">{warning}</p>)}
+          </div>
+        )}
+      </section>
       {/* Mode Switch + Quick Presets */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* AI Arrangement Generator */}
