@@ -9,7 +9,7 @@ import type {
 import { MUSIC_PRESETS } from '../data/presets';
 import { NOTE_NAMES, PERSIAN_NOTE_NAMES, SCALE_DEFINITIONS } from '../audio/musicTheory';
 import { composeProfessionalArrangement, exportCompositionMidi } from '../audio/professionalComposer';
-import { startCompositionPlayback, type CompositionPlayback } from '../audio/compositionPlayback';
+import type { CompositionPlayback } from '../audio/compositionPlayback';
 import { WaveformView } from './VisualizerCanvases';
 
 interface MusicViewProps {
@@ -152,6 +152,7 @@ export function MusicView({
     setSampleProgress({ loaded: 0, total: 0, instrument: '' });
     try {
       const composition = composeProfessionalArrangement(arrangement, { title: arrangement.name });
+      const { startCompositionPlayback } = await import('../audio/compositionPlayback');
       const player = await startCompositionPlayback(composition, {
         soundfontKit: 'FluidR3_GM',
         onLoadProgress: (loaded, total, instrument) => {
