@@ -1,4 +1,3 @@
-import { Midi } from '@tonejs/midi';
 import type { MusicalKey, MusicArrangement, ScaleType } from '../types/studio';
 import { SCALE_DEFINITIONS, keyToSemitone } from './musicTheory';
 
@@ -297,28 +296,98 @@ function hashSeed(value: string): number {
   return hash >>> 0;
 }
 
-/** Exports every generated instrument as a named, independently editable MIDI track. */
+function encodeVariableLength(value: number): number[] {
+  let buffer = value & 0x7f;
+  const bytes: number[] = [];
+  while ((value >>= 7) > 0) {
+    buffer <<= 8;
+    buffer |= (value & 0x7f) | 0x80;
+  }
+  while (true) {
+    bytes.push(buffer & 0xff);
+    if (buffer & 0x80) buffer >>= 8;
+    else break;
+  }
+  return bytes;
+}
+
+function encodeAscii(value: string): number[] {
+  return Array.from(new TextEncoder().encode(value));
+}
+
+function encodeTrackChunk(events: Array<{ tick: number; priority: number; bytes: number[] }>): number[] {
+  events.sort((a, b) => a.tick - b.tick || a.priority - b.priority);
+  const payload: number[] = [];
+  let previousTick = 0;
+  for (const event of events) {
+    const tick = Math.max(previousTick, Math.round(event.tick));
+    payload.push(...encodeVariableLength(tick - previousTick), ...event.bytes);
+    previousTick = tick;
+  }
+  payload.push(0x00, 0xff, 0x2f, 0x00);
+  return [
+    0x4d, 0x54, 0x72, 0x6b,
+    (payload.length >>> 24) & 0xff,
+    (payload.length >>> 16) & 0xff,
+    (payload.length >>> 8) & 0xff,
+    payload.length & 0xff,
+    ...payload,
+  ];
+}
+
+/**
+ * Writes a Standard MIDI File type 1 with one independent track per instrument.
+ * Uses 480 PPQ, explicit tempo/time-signature metadata, GM program changes,
+ * track volume/pan controllers, and correctly ordered note events.
+ */
 export function exportCompositionMidi(composition: ProfessionalComposition): Uint8Array {
-  const midi = new Midi();
-  midi.header.setTempo(composition.bpm);
-  midi.header.timeSignatures.push({
-    ticks: 0,
-    timeSignature: composition.meter === '6/8' ? [6, 8] : [4, 4],
+  const ppq = 480;
+  const microsPerQuarter = Math.round(60_000_000 / clamp(composition.bpm, 20, 300));
+  const tempoBytes = [
+    0xff, 0x51, 0x03,
+    (microsPerQuarter >>> 16) & 0xff,
+    (microsPerQuarter >>> 8) & 0xff,
+    microsPerQuarter & 0xff,
+  ];
+  const denominatorPower = composition.meter === '6/8' ? 3 : 2;
+  const timeSignatureBytes = [0xff, 0x58, 0x04, composition.meter === '6/8' ? 6 : 4, denominatorPower, 24, 8];
+  const globalTrack = encodeTrackChunk([
+    { tick: 0, priority: 0, bytes: [0xff, 0x03, ...encodeVariableLength(encodeAscii(composition.title).length), ...encodeAscii(composition.title)] },
+    { tick: 0, priority: 1, bytes: tempoBytes },
+    { tick: 0, priority: 2, bytes: timeSignatureBytes },
+  ]);
+
+  const instrumentTracks = composition.tracks.map((source) => {
+    const channel = clamp(Math.round(source.channel), 0, 15);
+    const program = clamp(Math.round(source.gmProgram), 0, 127);
+    const volume = clamp(Math.round(source.gain * 127), 0, 127);
+    const pan = clamp(Math.round((source.pan + 1) * 63.5), 0, 127);
+    const events: Array<{ tick: number; priority: number; bytes: number[] }> = [
+      { tick: 0, priority: 0, bytes: [0xff, 0x03, ...encodeVariableLength(encodeAscii(source.name).length), ...encodeAscii(source.name)] },
+      { tick: 0, priority: 1, bytes: [0xc0 | channel, program] },
+      { tick: 0, priority: 2, bytes: [0xb0 | channel, 7, volume] },
+      { tick: 0, priority: 3, bytes: [0xb0 | channel, 10, pan] },
+    ];
+
+    for (const note of source.notes) {
+      const startTick = Math.max(0, Math.round(note.startBeat * ppq));
+      const endTick = Math.max(startTick + 1, Math.round((note.startBeat + note.durationBeats) * ppq));
+      const pitch = clamp(Math.round(note.midi), 0, 127);
+      const velocity = clamp(Math.round(note.velocity * 127), 1, 127);
+      events.push(
+        { tick: startTick, priority: 5, bytes: [0x90 | channel, pitch, velocity] },
+        { tick: endTick, priority: 4, bytes: [0x80 | channel, pitch, 0] },
+      );
+    }
+    return encodeTrackChunk(events);
   });
 
-  for (const source of composition.tracks) {
-    const track = midi.addTrack();
-    track.name = source.name;
-    track.channel = source.channel;
-    track.instrument.number = source.gmProgram;
-    for (const note of source.notes) {
-      track.addNote({
-        midi: note.midi,
-        time: (note.startBeat * 60) / composition.bpm,
-        duration: (note.durationBeats * 60) / composition.bpm,
-        velocity: note.velocity,
-      });
-    }
-  }
-  return midi.toArray();
+  const trackCount = 1 + instrumentTracks.length;
+  const header = [
+    0x4d, 0x54, 0x68, 0x64, 0x00, 0x00, 0x00, 0x06,
+    0x00, 0x01,
+    (trackCount >>> 8) & 0xff, trackCount & 0xff,
+    (ppq >>> 8) & 0xff, ppq & 0xff,
+  ];
+  return new Uint8Array([...header, ...globalTrack, ...instrumentTracks.flat()]);
 }
