@@ -43,6 +43,8 @@ jobs:
         run: npm run test:syllable-alignment
       - name: Real Persian WebAssembly phonemizer test
         run: npm run test:persian-phonemizer
+      - name: Persian vocal rhythm proposal tests
+        run: npm run test:vocal-rhythm
       - name: Worker security tests
         run: npm run test:worker
       - name: RVC conversion gateway security tests
