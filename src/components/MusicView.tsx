@@ -412,7 +412,7 @@ export function MusicView({
               <span>·</span><span>موتور {arrangement.vocalRhythmPlan.sourceEngine}</span>
             </div>
             <div className="max-h-40 overflow-y-auto rounded-lg border border-white/[0.08] bg-[#0E0F12] p-3">
-              <div className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2 xl:grid-cols-3">
                 {arrangement.vocalRhythmPlan.events.map((event, index) => (
                   <VocalWordTimingFields
                     key={event.tokenIndex + '-' + index}
