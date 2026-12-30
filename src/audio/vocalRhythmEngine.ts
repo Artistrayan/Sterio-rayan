@@ -1,5 +1,5 @@
 import type { PersianPhonemization, PersianPhonemeToken } from "../lib/singingClient";
-import type { VocalDeliveryStyle, VocalRhythmPlan } from "../types/studio";
+import type { VocalDeliveryStyle, VocalRhythmPlan, VocalWordEvent } from "../types/studio";
 
 export interface VocalRhythmOptions {
   bpm: number;
