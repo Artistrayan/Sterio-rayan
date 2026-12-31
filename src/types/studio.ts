@@ -133,6 +133,17 @@ export interface VocalWordEvent {
   confidence: 'heuristic';
 }
 
+export interface GeneratedMelody {
+  version: 1;
+  engine: 'rayan-ai-melody';
+  bpm: number;
+  meter: '4/4' | '6/8';
+  key: MusicalKey;
+  scale: ScaleType;
+  variationSeed: number;
+  notes: EditableComposerNote[];
+}
+
 export interface VocalRhythmPlan {
   version: 1;
   engine: 'rayan-vocal-rhythm';
@@ -175,6 +186,7 @@ export interface MusicArrangement {
   trackMix?: Partial<Record<ComposerTrackId, InstrumentMixSettings>>;
   noteEdits?: Partial<Record<ComposerTrackId, EditableComposerNote[]>>;
   vocalRhythmPlan?: VocalRhythmPlan;
+  generatedMelody?: GeneratedMelody;
 }
 
 export interface LyricPreset {
