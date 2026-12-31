@@ -47,7 +47,7 @@ export function RvcVoiceConverter({ getAccessToken }: Props) {
   };
 
   const handleGpuCheck = async () => {
-    if (!personalToken || !capabilities?.providerConfigured) return;
+    if (!capabilities?.providerConfigured) return;
     setGpuBusy(true);
     setError("");
     try {
