@@ -12,20 +12,21 @@ import {
 let authInstance: ReturnType<typeof getAuth> | null = null;
 export function getFirebaseAuth() {
   if (authInstance) return authInstance;
-  const apiKey = import.meta.env.VITE_FIREBASE_API_KEY?.trim();
-  const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID?.trim();
-  const appId = import.meta.env.VITE_FIREBASE_APP_ID?.trim();
-  if (!apiKey || !projectId || !appId) {
+  // Firebase Web configuration is public client metadata. Keep a production fallback
+  // so Android/OTA bundles remain correctly configured even when build-time env is absent.
+  const firebaseConfig = {
+    apiKey: import.meta.env.VITE_FIREBASE_API_KEY?.trim() || "AIzaSyCuSozddfwuJZFigxWEdF6qnovXL0rTFys",
+    authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN?.trim() || "robotic-maker-99v0l.firebaseapp.com",
+    projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID?.trim() || "robotic-maker-99v0l",
+    appId: import.meta.env.VITE_FIREBASE_APP_ID?.trim() || "1:240490422465:web:d6a26407802dcc12363440",
+  };
+  if (!firebaseConfig.apiKey || !firebaseConfig.projectId || !firebaseConfig.appId) {
     throw new Error("تنظیمات Firebase Authentication برای این نسخه ثبت نشده است.");
   }
-  const app = getApps().length
+  const existingApps = getApps();
+  const app = existingApps.length
     ? getApp()
-    : initializeApp({
-        apiKey,
-        projectId,
-        appId,
-        authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN?.trim() || `${projectId}.firebaseapp.com`,
-      });
+    : initializeApp(firebaseConfig);
   authInstance = getAuth(app);
   return authInstance;
 }
