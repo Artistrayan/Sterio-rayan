@@ -7,6 +7,7 @@ import { normalizePersianText, splitPersianWords } from '../lib/persianText';
 import { parseSyllableSequence } from '../lib/syllableAlignment';
 import { phonemizePersianLyricsLocal } from '../lib/persianPhonemizer';
 import { PersianPairCapture } from './PersianPairCapture';
+import { normalizeAudioUpload } from '../lib/audioFormats';
 
 interface Props {
   activeTakeId: string | null;
@@ -251,7 +252,7 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
 
     <section className={panel}>
       <div className="flex items-center gap-2"><FileAudio className="text-[#E8A33D]" size={19}/><h2 className="font-semibold">۱. نمونه صدای صاحب پروفایل</h2></div>
-      <input type="file" accept="audio/wav,audio/x-wav,audio/mpeg,audio/mp4,audio/webm,audio/ogg,.wav,.mp3,.m4a,.webm,.ogg" onChange={e => { const file=e.target.files?.[0]; if(file){ const supported = new Set(["audio/wav","audio/x-wav","audio/mpeg","audio/mp4","audio/webm","audio/ogg"]); if(file.size > 15 * 1024 * 1024){setError("حجم نمونه صدا نباید بیشتر از ۱۵ مگابایت باشد.");e.currentTarget.value="";return;} if(!supported.has(file.type.toLowerCase())){setError("قالب نمونه باید WAV، MP3، M4A، WEBM یا OGG باشد.");e.currentTarget.value="";return;} setSample(file);setSampleName(file.name);setEnrollment(null);setError("");} }} className="block w-full text-xs text-[#A4AAB6] file:ml-3 file:rounded-lg file:border-0 file:bg-[#292D36] file:px-3 file:py-2 file:text-[#F2F3F5]"/>
+      <input type="file" accept="audio/wav,audio/x-wav,audio/mpeg,audio/mp4,audio/webm,audio/ogg,.wav,.mp3,.m4a,.webm,.ogg" onChange={e => { const file=e.target.files?.[0]; if(file){ try { if(file.size > 15 * 1024 * 1024) throw new Error("حجم نمونه صدا نباید بیشتر از ۱۵ مگابایت باشد."); const normalized=normalizeAudioUpload(file,["audio/wav","audio/mpeg","audio/mp4","audio/webm","audio/ogg"]); setSample(normalized);setSampleName(file.name);setEnrollment(null);setError(""); } catch(error) { setError(error instanceof Error ? error.message : "قالب نمونه صوتی پشتیبانی نمی‌شود.");e.currentTarget.value=""; } } }} className="block w-full text-xs text-[#A4AAB6] file:ml-3 file:rounded-lg file:border-0 file:bg-[#292D36] file:px-3 file:py-2 file:text-[#F2F3F5]"/>
       {sampleName && <p className="text-xs text-[#D8DCE4]">نمونه انتخاب‌شده: {sampleName} {loadingTake ? '· در حال بارگذاری…' : ''}</p>}
       <label className="flex items-start gap-2 text-xs leading-6 text-[#D8DCE4]"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)} className="mt-1 accent-[#E8A33D]"/><span>تأیید می‌کنم این نمونه صدای خودم است یا اجازه صریح صاحب صدا را دارم و با پردازش ابری آن برای ساخت صدای آواز موافقم.</span></label>
       <button onClick={handleEnroll} disabled={enrollmentBusy || !sample || !consent || !capabilities?.providerConfigured} className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#E8A33D] px-4 py-3 text-sm font-semibold text-[#0E0F12] disabled:opacity-40">{enrollmentBusy ? <Loader2 className="animate-spin" size={17}/> : <CloudUpload size={17}/>}ثبت پروفایل صوتی</button>
