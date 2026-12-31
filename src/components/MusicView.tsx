@@ -469,7 +469,7 @@ export function MusicView({
           <div className="flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-[#E8A33D]" />
             <h1 className="text-base font-semibold text-[#F2F3F5]">
-              پیشنهاد ریتم و موسیقی با هوش مصنوعی
+              ساخت ملودی اختصاصی و تنظیم با هوش مصنوعی
             </h1>
           </div>
 
@@ -553,9 +553,13 @@ export function MusicView({
               <Music2 className="h-4 w-4" />
             )}
             <span>
-              {isLoading ? 'در حال طراحی ریتم و آکورد...' : 'تولید ریتم هماهنگ با شعر من'}
+              {isLoading ? 'در حال آهنگ‌سازی و ساخت ملودی اختصاصی...' : 'ساخت ملودی تازه از روی شعر من'}
             </span>
           </button>
+
+          {aiNotes && (
+            <p className="rounded-lg border border-white/[0.08] bg-[#0E0F12] p-3 text-[11px] leading-5 text-[#C8CED8]">{aiNotes}</p>
+          )}
 
           <div className="rounded-lg border border-[#E8A33D]/25 bg-[#E8A33D]/[0.06] p-3 space-y-2">
             <div className="flex items-center justify-between gap-3">
