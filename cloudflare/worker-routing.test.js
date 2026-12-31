@@ -24,7 +24,7 @@ test("production Worker routes RVC capabilities instead of returning the generic
 test("production Worker returns a full lyric-aware melody for AI music requests", async () => {
   const originalFetch = globalThis.fetch;
   let upstreamRequest;
-  const melodyNotes = Array.from({ length: 24 }, (_, index) => ({
+  const melodyNotes = Array.from({ length: 64 }, (_, index) => ({
     midi: 62 + (index % 7),
     startBeat: index * 1.5,
     durationBeats: 0.75,
@@ -67,7 +67,7 @@ test("production Worker returns a full lyric-aware melody for AI music requests"
     const response = await worker.fetch(request, { GEMINI_API_KEY: "test-key" });
     assert.equal(response.status, 200);
     const payload = await response.json();
-    assert.equal(payload.melodyNotes.length, 24);
+    assert.equal(payload.melodyNotes.length, 64);
     assert.equal(payload.melodyNotes[0].midi, 62);
     assert.ok(upstreamRequest.input.includes("باران آرام می‌بارد"));
     assert.ok(upstreamRequest.input.includes("20261231"));
