@@ -14,13 +14,14 @@ interface Props {
   lyrics: string;
   bpm: number;
   getAccessToken: () => Promise<string>;
+  canManagePrivateDataset: boolean;
 }
 type Enrollment = { enrollmentId: string; status: string };
 const terminal = new Set(['succeeded', 'failed', 'cancelled', 'expired']);
 const panel = 'rounded-xl border border-white/[0.08] bg-[#15171C] p-5 space-y-4';
 const field = 'w-full rounded-lg border border-white/[0.1] bg-[#0E0F12] px-3 py-2.5 text-sm text-[#F2F3F5] focus:border-[#E8A33D] focus:outline-none';
 
-export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm, getAccessToken }: Props) {
+export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm, getAccessToken, canManagePrivateDataset }: Props) {
   const [lyrics, setLyrics] = useState(initialLyrics);
   const [personalToken, setPersonalToken] = useState(() => { const saved = localStorage.getItem('rayan_singing_personal_token_v1') || sessionStorage.getItem('rayan_singing_personal_token_v1') || ''; if (saved) { localStorage.setItem('rayan_singing_personal_token_v1', saved); sessionStorage.removeItem('rayan_singing_personal_token_v1'); } return saved; });
   const [tokenDraft, setTokenDraft] = useState(() => localStorage.getItem('rayan_singing_personal_token_v1') || sessionStorage.getItem('rayan_singing_personal_token_v1') || '');
@@ -249,7 +250,7 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm, getAc
       )}
     </section>
 
-    <PersianPairCapture getAccessToken={getAccessToken} />
+    <PersianPairCapture getAccessToken={getAccessToken} canManagePrivateDataset={canManagePrivateDataset} />
 
     <section className={panel}>
       <div className="flex items-center gap-2"><FileAudio className="text-[#E8A33D]" size={19}/><h2 className="font-semibold">۱. نمونه صدای صاحب پروفایل</h2></div>
