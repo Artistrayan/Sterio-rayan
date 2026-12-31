@@ -17,6 +17,7 @@ const TABS: { id: StudioTab; label: string }[] = [
   { id: 'music', label: 'موسیقی' },
   { id: 'vocal', label: 'صدا و هارمونی' },
   { id: 'singing', label: 'آزمایشگاه آواز' },
+  { id: 'rvc', label: 'تبدیل صدای RVC' },
   { id: 'master', label: 'میکس و مستر' },
 ];
 
