@@ -121,6 +121,7 @@ export function StudioRecordView({
   const [songifyError, setSongifyError] = useState<string | null>(null);
   const [songDraft, setSongDraft] = useState<AiSongDraft | null>(null);
   const [songAudioUrl, setSongAudioUrl] = useState<string | null>(null);
+  const [songAudioExtension, setSongAudioExtension] = useState('mp3');
   const prompterRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -203,7 +204,24 @@ export function StudioRecordView({
       const binary = atob(data.audioBase64);
       const bytes = new Uint8Array(binary.length);
       for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-      const blob = new Blob([bytes], { type: data.mimeType || 'audio/mpeg' });
+      const mimeType = String(data.mimeType || 'audio/mpeg').split(';')[0].trim().toLowerCase();
+      const extensions: Record<string, string> = {
+        'audio/mpeg': 'mp3',
+        'audio/mp3': 'mp3',
+        'audio/wav': 'wav',
+        'audio/x-wav': 'wav',
+        'audio/wave': 'wav',
+        'audio/vnd.wave': 'wav',
+        'audio/ogg': 'ogg',
+        'audio/flac': 'flac',
+        'audio/mp4': 'm4a',
+        'audio/aac': 'aac',
+        'audio/webm': 'webm',
+      };
+      const extension = extensions[mimeType];
+      if (!extension) throw new Error(`قالب خروجی صوتی پشتیبانی نمی‌شود: ${mimeType || 'نامشخص'}`);
+      const blob = new Blob([bytes], { type: mimeType });
+      setSongAudioExtension(extension);
       setSongAudioUrl(URL.createObjectURL(blob));
     } catch (error) {
       setSongifyError(error instanceof Error ? error.message : 'ساخت آهنگ با خطا روبه‌رو شد.');
@@ -363,7 +381,7 @@ export function StudioRecordView({
                 <div className="rounded-lg border border-[#34B87E]/30 bg-[#34B87E]/10 p-3 space-y-2">
                   <div className="text-xs font-semibold text-[#34B87E]">نسخه تولیدشده آماده پخش است</div>
                   <audio controls preload="metadata" src={songAudioUrl} className="w-full" />
-                  <a href={songAudioUrl} download={`${songDraft.title || 'rayan-stereo-song'}.mp3`} className="inline-flex text-xs font-semibold text-[#34B87E] underline">ذخیره فایل آهنگ</a>
+                  <a href={songAudioUrl} download={`${songDraft.title || 'rayan-stereo-song'}.${songAudioExtension}`} className="inline-flex text-xs font-semibold text-[#34B87E] underline">ذخیره فایل آهنگ</a>
                 </div>
               )}
             </div>
