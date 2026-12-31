@@ -12,14 +12,14 @@ const options = {
 };
 
 test('normalizes generated notes to the selected scale and removes monophonic overlaps', () => {
-  const raw = Array.from({ length: 28 }, (_, index) => ({
+  const raw = Array.from({ length: 68 }, (_, index) => ({
     midi: 63,
     startBeat: index * 1.2,
     durationBeats: 2,
     velocity: 0.75,
   }));
   const result = createGeneratedMelody(raw, options);
-  assert.equal(result.notes.length, 28);
+  assert.equal(result.notes.length, 68);
   const tonic = keyToSemitone(options.key);
   const intervals = SCALE_DEFINITIONS[options.scale].intervals;
   for (const note of result.notes) {
@@ -36,13 +36,13 @@ test('normalizes generated notes to the selected scale and removes monophonic ov
 test('rejects short, malformed or out-of-range model melodies', () => {
   assert.throws(() => createGeneratedMelody([], options));
   assert.throws(() => createGeneratedMelody(
-    Array.from({ length: 24 }, () => ({ midi: 120, startBeat: 0, durationBeats: 1, velocity: 0.8 })),
+    Array.from({ length: 64 }, () => ({ midi: 120, startBeat: 0, durationBeats: 1, velocity: 0.8 })),
     options,
   ));
 });
 
 test('clips notes to the supported full-song duration and preserves generation metadata', () => {
-  const raw = Array.from({ length: 24 }, (_, index) => ({
+  const raw = Array.from({ length: 64 }, (_, index) => ({
     midi: 62 + (index % 7),
     startBeat: index * 8,
     durationBeats: 1,
