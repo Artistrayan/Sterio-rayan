@@ -48,6 +48,21 @@ function isNoteEdits(value: unknown): boolean {
 }
 
 
+function isGeneratedMelody(value: unknown): boolean {
+  if (!isRecord(value) || value.version !== 1 || value.engine !== 'rayan-ai-melody') return false;
+  if (typeof value.bpm !== 'number' || !Number.isFinite(value.bpm) || value.bpm < 50 || value.bpm > 220
+    || (value.meter !== '4/4' && value.meter !== '6/8')
+    || !NOTE_NAMES.includes(value.key as MusicalKey)
+    || !Object.prototype.hasOwnProperty.call(SCALE_DEFINITIONS, value.scale as ScaleType)
+    || !Number.isInteger(value.variationSeed) || !Array.isArray(value.notes)
+    || value.notes.length < 1 || value.notes.length > 512) return false;
+  return value.notes.every((note) => isRecord(note)
+    && Number.isInteger(note.midi) && Number(note.midi) >= 0 && Number(note.midi) <= 127
+    && typeof note.startBeat === 'number' && Number.isFinite(note.startBeat) && note.startBeat >= 0 && note.startBeat <= 512
+    && typeof note.durationBeats === 'number' && Number.isFinite(note.durationBeats) && note.durationBeats >= 0.04 && note.durationBeats <= 16
+    && typeof note.velocity === 'number' && Number.isFinite(note.velocity) && note.velocity >= 0.01 && note.velocity <= 1);
+}
+
 function isVocalRhythmPlan(value: unknown): boolean {
   if (!isRecord(value)) return false;
   if (value.version !== 1 || value.engine !== 'rayan-vocal-rhythm'
@@ -105,7 +120,8 @@ function isArrangement(value: unknown): value is MusicArrangement {
     && (value.notes === undefined || typeof value.notes === 'string')
     && (value.trackMix === undefined || isTrackMix(value.trackMix))
     && (value.noteEdits === undefined || isNoteEdits(value.noteEdits))
-    && (value.vocalRhythmPlan === undefined || isVocalRhythmPlan(value.vocalRhythmPlan));
+    && (value.vocalRhythmPlan === undefined || isVocalRhythmPlan(value.vocalRhythmPlan))
+    && (value.generatedMelody === undefined || isGeneratedMelody(value.generatedMelody));
 }
 
 /** Parse and validate an exported Rayan Studio project before applying it to live state. */
