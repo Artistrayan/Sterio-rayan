@@ -108,7 +108,7 @@ export function RvcVoiceConverter({ getAccessToken }: Props) {
     </div>
     <label className="block space-y-1.5">
       <span className="text-xs text-[#A4AAB6]">فایل آواز مبدأ (حداکثر ۳۰ مگابایت)</span>
-      <input type="file" accept="audio/wav,audio/mpeg,audio/mp4,audio/ogg,audio/flac,.m4a" onChange={event => { setSource(event.target.files?.[0] || null); setAudioUrl(old => { if (old) URL.revokeObjectURL(old); return ""; }); }} className="block w-full text-xs text-[#A4AAB6] file:ml-3 file:rounded-lg file:border-0 file:bg-[#292D36] file:px-3 file:py-2 file:text-[#F2F3F5]"/>
+      <input type="file" accept="audio/wav,audio/x-wav,audio/mpeg,audio/mp4,audio/ogg,audio/flac,.wav,.mp3,.m4a,.ogg,.flac" onChange={event => { setSource(event.target.files?.[0] || null); setAudioUrl(old => { if (old) URL.revokeObjectURL(old); return ""; }); }} className="block w-full text-xs text-[#A4AAB6] file:ml-3 file:rounded-lg file:border-0 file:bg-[#292D36] file:px-3 file:py-2 file:text-[#F2F3F5]"/>
       {source && <span className="text-[11px] text-[#D8DCE4]">{source.name} · {(source.size / 1024 / 1024).toFixed(2)} MB</span>}
     </label>
     <label className="block space-y-1.5">
