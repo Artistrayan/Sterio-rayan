@@ -196,7 +196,7 @@ app.post('/api/ai/music', async (req: Request, res: Response) => {
             perc: { type: 'array', items: { type: 'integer' }, description: '16 values of 0 or 1' },
             melodyNotes: {
               type: 'array',
-              minItems: 24,
+              minItems: 64,
               maxItems: 512,
               items: {
                 type: 'object',
