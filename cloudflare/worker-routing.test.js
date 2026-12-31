@@ -128,7 +128,6 @@ test("production Worker handles browser preflight for RVC routes", async () => {
 test("production Worker returns 404, not 405, for unknown API GET routes", async () => {
   const request = new Request("https://worker.example/api/v1/rvc/unknown", {
     method: "GET",
-    headers: { "X-Rayan-Personal-Token": token },
   });
   const response = await worker.fetch(request, {});
   assert.equal(response.status, 404);
