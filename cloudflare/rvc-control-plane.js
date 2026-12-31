@@ -30,6 +30,7 @@ function validModelId(value) {
 }
 
 const RVC_ALLOWED_EMAIL = "tattoo.rayan2015@gmail.com";
+const RVC_FIREBASE_PROJECT_ID = "robotic-maker-99v0l";
 let firebaseJwksCache = { expiresAt: 0, keys: [] };
 
 function decodeBase64Url(value) {
@@ -54,7 +55,7 @@ async function verifyFirebaseIdentityToken(request) {
     claims = JSON.parse(new TextDecoder().decode(decodeBase64Url(parts[1])));
   } catch { return null; }
   if (header.alg !== "RS256" || typeof header.kid !== "string" ||
-      typeof claims.aud !== "string" || claims.iss !== `https://securetoken.google.com/${claims.aud}` ||
+      claims.aud !== RVC_FIREBASE_PROJECT_ID || claims.iss !== `https://securetoken.google.com/${RVC_FIREBASE_PROJECT_ID}` ||
       claims.email !== RVC_ALLOWED_EMAIL || claims.email_verified !== true ||
       typeof claims.sub !== "string" || !claims.sub || claims.sub.length > 128) return null;
   const now = Math.floor(Date.now() / 1000);
