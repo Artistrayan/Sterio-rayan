@@ -219,9 +219,18 @@ async function handleMusic(request, env, body) {
   );
   if (result.response) return result;
   const notes = result.data?.melodyNotes;
-  if (!Array.isArray(notes) || notes.length < 64 || notes.length > 512) {
+  const totalBeats = result.data?.meter === "6/8" ? 168 : 224;
+  const validNotes = Array.isArray(notes)
+    ? notes.filter(note => note && Number.isInteger(note.midi) && note.midi >= 48 && note.midi <= 84
+      && Number.isFinite(note.startBeat) && note.startBeat >= 0 && note.startBeat < totalBeats
+      && Number.isFinite(note.durationBeats) && note.durationBeats >= 0.2 && note.durationBeats <= 3.5
+      && Number.isFinite(note.velocity) && note.velocity >= 0.01 && note.velocity <= 1)
+      .sort((left, right) => left.startBeat - right.startBeat)
+    : [];
+  if (validNotes.length < 64 || validNotes.length > 512) {
     return { response: json(request, { error: "مدل ملودی کامل و قابل‌استفاده تولید نکرد؛ تنظیم قبلی حفظ شد.", code: "INVALID_MELODY_OUTPUT" }, 502) };
   }
+  result.data.melodyNotes = validNotes;
   return result;
 }
 async function handleVocalCoach(request, env, body) {
