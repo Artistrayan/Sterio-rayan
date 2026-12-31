@@ -10,6 +10,7 @@ import type {
 import { MUSIC_PRESETS } from '../data/presets';
 import { NOTE_NAMES, PERSIAN_NOTE_NAMES, SCALE_DEFINITIONS } from '../audio/musicTheory';
 import { composeProfessionalArrangement, exportCompositionMidi } from '../audio/professionalComposer';
+import { createGeneratedMelody } from '../audio/generatedMelody';
 import { parseRayanCompositionProject } from '../audio/songProject';
 import { proposeVocalRhythm } from '../audio/vocalRhythmEngine';
 import { phonemizePersianLyricsLocal } from '../lib/persianPhonemizer';
@@ -111,25 +112,13 @@ export function MusicView({
         : arrangement.scale;
       const validBpm = Math.max(60, Math.min(170, Number(data.bpm) || arrangement.bpm));
       const validMeter = data.meter === '6/8' ? '6/8' : '4/4';
-      const totalBeats = validMeter === '6/8' ? 168 : 224;
-      const melodyNotes = Array.isArray(data.melodyNotes)
-        ? data.melodyNotes
-            .filter((note: any) => note && Number.isInteger(note.midi) && note.midi >= 48 && note.midi <= 84
-              && Number.isFinite(note.startBeat) && note.startBeat >= 0 && note.startBeat < totalBeats
-              && Number.isFinite(note.durationBeats) && note.durationBeats >= 0.2 && note.durationBeats <= 3.5
-              && Number.isFinite(note.velocity))
-            .map((note: any) => ({
-              midi: note.midi,
-              startBeat: note.startBeat,
-              durationBeats: Math.min(note.durationBeats, totalBeats - note.startBeat),
-              velocity: Math.max(0.01, Math.min(1, note.velocity)),
-            }))
-            .filter((note: { durationBeats: number }) => note.durationBeats >= 0.2)
-            .sort((left: { startBeat: number }, right: { startBeat: number }) => left.startBeat - right.startBeat)
-        : [];
-      if (melodyNotes.length < 24) {
-        throw new Error('هوش مصنوعی ملودی کامل و قابل‌استفاده تولید نکرد. دوباره تلاش کن؛ تنظیم قبلی حفظ شد.');
-      }
+      const generatedMelody = createGeneratedMelody(data.melodyNotes, {
+        bpm: validBpm,
+        meter: validMeter,
+        key: validKey,
+        scale: validScale,
+        variationSeed,
+      });
       const noteEdits = { ...arrangement.noteEdits };
       delete noteEdits.lead;
 
@@ -155,20 +144,11 @@ export function MusicView({
         },
         sourceMode: 'synth',
         noteEdits,
-        generatedMelody: {
-          version: 1,
-          engine: 'rayan-ai-melody',
-          bpm: validBpm,
-          meter: validMeter,
-          key: validKey,
-          scale: validScale,
-          variationSeed,
-          notes: melodyNotes,
-        },
+        generatedMelody,
         notes: data.arrangementNotes || '',
       });
       setAiNotes(
-        [data.arrangementNotes, data.vocalStyleHint, 'ملودی مستقل: ' + melodyNotes.length + ' نت'].filter(Boolean).join(' — ')
+        [data.arrangementNotes, data.vocalStyleHint, 'ملودی مستقل: ' + generatedMelody.notes.length + ' نت'].filter(Boolean).join(' — ')
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : 'مشکلی در ارتباط با سرور پیش آمد.');
