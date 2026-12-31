@@ -122,7 +122,7 @@ function chooseMimeType(): string {
   return ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].find(type => MediaRecorder.isTypeSupported(type)) || '';
 }
 
-export function PersianPairCapture({ personalToken }: { personalToken: string }) {
+export function PersianPairCapture({ getAccessToken }: { getAccessToken: () => Promise<string> }) {
   const [text, setText] = useState('');
   const [consent, setConsent] = useState(false);
   const [consentAt, setConsentAt] = useState<string | null>(null);
@@ -432,7 +432,7 @@ export function PersianPairCapture({ personalToken }: { personalToken: string })
       const transcriptText = String(originalManifest.text_original || "").trim();
       if (!transcriptText) throw new Error("متن اصلی برای ساخت فایل متنی خالی است.");
       const transcriptFile = new Blob([transcriptText + "\\n"], { type: "text/plain;charset=utf-8" });
-      const result = await uploadRvcTrainingPair({ getPersonalToken: () => personalToken }, {
+      const result = await uploadRvcTrainingPair({ getPersonalToken: getAccessToken }, {
         speech: speechWav,
         singing: singingWav,
         transcript: transcriptFile,
@@ -454,7 +454,7 @@ export function PersianPairCapture({ personalToken }: { personalToken: string })
     setError('');
     setNotice('');
     try {
-      await deleteRvcTrainingPair({ getPersonalToken: () => personalToken }, pairId);
+      await deleteRvcTrainingPair({ getPersonalToken: getAccessToken }, pairId);
       setUploadedPairs(previous => previous.filter(item => item.id !== pairId));
       setCurrentPairUploadedId(current => current === pairId ? '' : current);
       setTrainingUploadConsent(false);
