@@ -45,8 +45,8 @@ export function createGeneratedMelody(
   value: unknown,
   options: GeneratedMelodyOptions,
 ): GeneratedMelody {
-  if (!Array.isArray(value) || value.length < 24 || value.length > 512) {
-    throw new Error('هوش مصنوعی ملودی کامل تولید نکرد؛ حداقل ۲۴ نت معتبر لازم است.');
+  if (!Array.isArray(value) || value.length < 64 || value.length > 512) {
+    throw new Error('هوش مصنوعی ملودی کامل تولید نکرد؛ حداقل ۶۴ نت معتبر لازم است.');
   }
   if (!Number.isFinite(options.bpm) || options.bpm < 50 || options.bpm > 220
     || !Number.isInteger(options.variationSeed)) {
@@ -86,7 +86,7 @@ export function createGeneratedMelody(
     });
   }
 
-  if (notes.length < 24) {
+  if (notes.length < 64) {
     throw new Error('ملودی دریافتی نت‌های معتبر کافی ندارد؛ تنظیم قبلی حفظ شد.');
   }
 
