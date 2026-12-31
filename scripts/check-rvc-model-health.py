@@ -3,9 +3,11 @@ import os
 import sys
 import urllib.error
 import urllib.request
+from pathlib import PurePosixPath
 
 TOKEN = os.environ.get("HF_TOKEN", "").strip()
 MODEL_REPO = "Artistrayan/rayan-stereo-voice"
+DATASET_REPO = "Artistrayan/rayan-stereo-dataset"
 SPACE_URL = "https://artistrayan-rayan-stereo-rvc.hf.space"
 PROBE_GPU = os.environ.get("RVC_GPU_PROBE", "false").strip().lower() in {"1", "true", "yes"}
 
@@ -15,6 +17,18 @@ def get_json(url):
     request = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(request, timeout=90) as response:
         return json.load(response)
+
+
+def repo_files(repo_type, repo_id):
+    endpoint = "datasets" if repo_type == "dataset" else "models"
+    data = get_json(
+        f"https://huggingface.co/api/{endpoint}/{repo_id}?expand%5B%5D=siblings"
+    )
+    return sorted(
+        item.get("rfilename", "")
+        for item in data.get("siblings", [])
+        if item.get("rfilename")
+    )
 
 
 def write_summary(lines):
@@ -29,7 +43,7 @@ if len(TOKEN) < 32:
     sys.exit(1)
 
 try:
-    model_data = get_json(f"https://huggingface.co/api/models/{MODEL_REPO}?expand%5B%5D=siblings")
+    model_files = repo_files("model", MODEL_REPO)
 except urllib.error.HTTPError as error:
     print(f"ERROR: Private model repository API returned HTTP {error.code}; verify HF_TOKEN access.")
     sys.exit(1)
@@ -37,13 +51,55 @@ except Exception as error:
     print(f"ERROR: Private model repository check failed: {type(error).__name__}: {str(error)[:200]}")
     sys.exit(1)
 
-siblings = model_data.get("siblings", [])
-files = [item.get("rfilename", "") for item in siblings]
-checkpoints = sorted(name for name in files if name.lower().endswith(".pth"))
-indexes = sorted(name for name in files if name.lower().endswith(".index"))
+try:
+    dataset_files = repo_files("dataset", DATASET_REPO)
+except urllib.error.HTTPError as error:
+    print(f"ERROR: Private dataset repository API returned HTTP {error.code}; verify HF_TOKEN read access.")
+    sys.exit(1)
+except Exception as error:
+    print(f"ERROR: Private dataset repository check failed: {type(error).__name__}: {str(error)[:200]}")
+    sys.exit(1)
+
+# Training G/D optimizer checkpoints are stored under training-checkpoints/.
+# Only root-level exported inference weights with a matching root-level index
+# count as deployable RVC models.
+root_files = {name for name in model_files if "/" not in name}
+weights = {
+    PurePosixPath(name).stem: name
+    for name in root_files
+    if name.lower().endswith(".pth")
+    and not PurePosixPath(name).name.startswith(("G_", "D_"))
+}
+indexes = {
+    PurePosixPath(name).stem: name
+    for name in root_files
+    if name.lower().endswith(".index")
+}
+model_ids = sorted(set(weights) & set(indexes))
+weights_without_index = sorted(set(weights) - set(indexes))
+indexes_without_weight = sorted(set(indexes) - set(weights))
+
+training_paths = set(model_files)
+training_g = "training-checkpoints/G_2333333.pth" in training_paths
+training_d = "training-checkpoints/D_2333333.pth" in training_paths
+progress_path = "training-checkpoints/progress.json"
+training_progress = None
+if progress_path in training_paths:
+    try:
+        training_progress = get_json(
+            f"https://huggingface.co/{MODEL_REPO}/resolve/main/{progress_path}"
+        )
+    except Exception as error:
+        print(f"WARNING: Could not read remote training progress: {type(error).__name__}")
+
 audio_extensions = (".wav", ".flac", ".mp3", ".m4a", ".ogg", ".opus")
-audio_dataset_files = [name for name in files if name.lower().endswith(audio_extensions)]
-archives = [name for name in files if name.lower().endswith((".zip", ".tar", ".tar.gz", ".tgz"))]
+dataset_audio = [
+    name for name in dataset_files if name.lower().endswith(audio_extensions)
+]
+dataset_archives = [
+    name for name in dataset_files
+    if name.lower().endswith((".zip", ".tar", ".tar.gz", ".tgz"))
+]
 
 try:
     health = get_json(f"{SPACE_URL}/health")
@@ -55,7 +111,7 @@ except Exception as error:
     sys.exit(1)
 
 space_count = health.get("modelCount")
-catalog_ready = health.get("catalogReady", True)
+catalog_ready = health.get("catalogReady", False)
 if health.get("status") != "ok" or not catalog_ready:
     print(f"ERROR: GPU Space catalog is unhealthy ({health.get('catalogError') or 'unknown reason'}).")
     sys.exit(1)
@@ -69,27 +125,48 @@ except Exception as error:
     print(f"ERROR: Authenticated RVC model catalog check failed: {type(error).__name__}: {str(error)[:200]}")
     sys.exit(1)
 
-if not isinstance(model_catalog.get("models"), list):
+catalog_models = model_catalog.get("models")
+if not isinstance(catalog_models, list):
     print("ERROR: Authenticated RVC model catalog response is malformed.")
     sys.exit(1)
-if len(model_catalog["models"]) != space_count:
-    print("ERROR: Authenticated model catalog count differs from /health.")
-    sys.exit(1)
+
+catalog_ids = sorted(
+    item.get("id", "") for item in catalog_models
+    if isinstance(item, dict) and item.get("id")
+)
+if catalog_ids != model_ids:
+    print("ERROR: Space model IDs do not exactly match private repository inference weight/index pairs.")
+    print(f"Repository inference models: {model_ids}")
+    print(f"Space catalog models: {catalog_ids}")
+    catalog_matches = False
+else:
+    catalog_matches = True
+
 print(f"Private model repository: {MODEL_REPO}")
-print(f"RVC checkpoints (.pth): {len(checkpoints)}")
-print(f"Index files (.index): {len(indexes)}")
-print(f"Raw audio dataset files: {len(audio_dataset_files)}")
-print(f"Dataset archives: {len(archives)}")
+print(f"Deployable inference weight/index pairs: {len(model_ids)}")
+print(f"Unpaired inference weights: {len(weights_without_index)}")
+print(f"Unpaired inference indexes: {len(indexes_without_weight)}")
+print(f"Resumable G/D checkpoint pair present: {training_g and training_d}")
+if training_progress:
+    print(
+        "Remote training progress: "
+        f"{training_progress.get('completed_epoch', 'unknown')}/"
+        f"{training_progress.get('total_epochs', 'unknown')} epochs"
+    )
+print(f"Private dataset repository: {DATASET_REPO}")
+print(f"Dataset audio files: {len(dataset_audio)}")
+print(f"Dataset archives: {len(dataset_archives)}")
 print(f"GPU Space health: {health.get('status', 'unknown')}")
 print(f"GPU Space modelCount: {space_count}")
 print(f"GPU Space catalogReady: {catalog_ready}")
+print(f"Space catalog matches repository: {catalog_matches}")
 
-if not isinstance(space_count, int) or space_count != len(checkpoints):
-    print("WARNING: Space model catalog count differs from the private repository checkpoint count.")
-if not checkpoints:
-    print("BLOCKED: No trained .pth checkpoint exists. Conversion cannot be inference-ready.")
-if not audio_dataset_files and not archives:
-    print("BLOCKED: No training audio dataset exists in the private model repository.")
+if not dataset_audio and not dataset_archives:
+    print("WARNING: No audio assets are currently visible in the private dataset repository.")
+if not model_ids:
+    print("BLOCKED: No root-level inference .pth + matching .index pair is published yet.")
+if not (training_g and training_d):
+    print("WARNING: The latest resumable G/D training checkpoint pair is not visible in the model repository.")
 
 gpu_result = None
 if PROBE_GPU:
@@ -106,19 +183,24 @@ if PROBE_GPU:
 else:
     print("ZeroGPU probe skipped to preserve the free daily GPU quota. Run manually with probe_gpu=true.")
 
-ready = bool(checkpoints) and isinstance(space_count, int) and space_count == len(checkpoints) and catalog_ready
+ready = bool(model_ids) and catalog_ready and catalog_matches and space_count == len(model_ids)
 lines = [
     "## RVC infrastructure health",
     f"- Space health: **{health.get('status', 'unknown')}**",
-    f"- Trained checkpoints: **{len(checkpoints)}**",
-    f"- Index files: **{len(indexes)}**",
-    f"- Training audio assets: **{len(audio_dataset_files) + len(archives)}**",
+    f"- Deployable inference weight/index pairs: **{len(model_ids)}**",
+    f"- Remote resumable G/D pair: **{'present' if training_g and training_d else 'not verified'}**",
+    f"- Dataset audio assets: **{len(dataset_audio) + len(dataset_archives)}**",
+    f"- Space catalog matches private model repo: **{'YES' if catalog_matches else 'NO'}**",
     f"- GPU probe: **{'passed' if gpu_result and gpu_result.get('available') and gpu_result.get('cuda') else 'not run'}**",
-    f"- Voice conversion ready: **{'YES' if ready else 'NO'}**",
+    f"- RVC inference catalog ready: **{'YES' if ready else 'NO'}**",
 ]
 if not ready:
-    lines.append("- Blocker: a real trained .pth checkpoint must be created from authorized voice recordings and uploaded to the private model repository.")
+    lines.append("- Blocker: publish a validated root-level inference .pth checkpoint and matching .index file, then verify the private Space catalog.")
 write_summary(lines)
 with open(os.environ.get("GITHUB_OUTPUT", "/dev/null"), "a", encoding="utf-8") as output:
     output.write(f"inference_ready={'true' if ready else 'false'}\n")
-print(f"RESULT: {'RVC model catalog is ready for an end-to-end conversion test.' if ready else 'Infrastructure is reachable, but RVC conversion is not ready.'}")
+print(
+    "RESULT: Private RVC inference catalog is ready for an end-to-end conversion test."
+    if ready else
+    "RESULT: Private RVC infrastructure is reachable, but a complete inference model release is not verified."
+)
