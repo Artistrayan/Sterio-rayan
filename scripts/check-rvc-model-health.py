@@ -32,10 +32,14 @@ def repo_files(repo_type, repo_id):
 
 
 def write_summary(lines):
+    report = "\n".join(lines) + "\n"
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary_path:
         with open(summary_path, "a", encoding="utf-8") as summary:
-            summary.write("\n".join(lines) + "\n")
+            summary.write(report)
+    workspace = os.environ.get("GITHUB_WORKSPACE", ".")
+    with open(os.path.join(workspace, "rvc-health-report.md"), "w", encoding="utf-8") as report_file:
+        report_file.write(report)
 
 
 if len(TOKEN) < 32:
@@ -204,3 +208,5 @@ print(
     if ready else
     "RESULT: Private RVC infrastructure is reachable, but a complete inference model release is not verified."
 )
+if not ready:
+    sys.exit(2)
