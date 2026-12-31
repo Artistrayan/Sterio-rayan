@@ -221,19 +221,6 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
     finally { setJobBusy(false); }
   };
 
-  if (!personalToken) return <div className="space-y-5" dir="rtl">
-    <header className="space-y-2">
-      <div className="flex items-center gap-2 text-[#E8A33D]"><Music2 size={22}/><h1 className="text-lg font-bold text-[#F2F3F5]">آزمایشگاه ضبط صدای فارسی</h1></div>
-    </header>
-    <PersianPairCapture personalToken={personalToken} />
-    <section className={panel}>
-      <div className="flex items-center gap-2 text-[#E8A33D]"><ShieldCheck size={20}/><h2 className="font-semibold text-[#F2F3F5]">اتصال قابلیت‌های ابری (اختیاری برای ضبط)</h2></div>
-      <input type="password" autoComplete="off" value={tokenDraft} onChange={e=>setTokenDraft(e.target.value)} placeholder="کلید دسترسی شخصی" className={field} dir="ltr"/>
-      <button onClick={()=>{const value=tokenDraft.trim();if(value.length<32){setError('کلید دسترسی باید معتبر باشد.');return;}localStorage.setItem('rayan_singing_personal_token_v1',value);sessionStorage.removeItem('rayan_singing_personal_token_v1');setPersonalToken(value);setError('');}} className="w-full rounded-lg bg-[#E8A33D] px-4 py-3 text-sm font-semibold text-[#0E0F12]">اتصال قابلیت‌های ابری</button>
-      {error && <p role="alert" className="text-xs text-[#F4A6A6]">{error}</p>}
-    </section>
-  </div>;
-
   return <div className="space-y-5" dir="rtl">
     <header className="space-y-2">
       <div className="flex items-center gap-2 text-[#E8A33D]"><Music2 size={22}/><h1 className="text-lg font-bold text-[#F2F3F5]">آزمایشگاه آواز با صدای خودم</h1></div>
@@ -242,6 +229,23 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm }: Pro
         <p className="text-[#A4AAB6]">پشتیبانی فارسی: {capabilities?.language.status === 'verified' ? 'تأییدشده' : 'هنوز تأیید نشده'} · مدل: {capabilities?.model.id || 'متصل نشده'}</p>
       </div>
     </header>
+
+    <section className={panel}>
+      <div className="flex items-center gap-2 text-[#E8A33D]"><ShieldCheck size={20}/><h2 className="font-semibold text-[#F2F3F5]">اتصال قابلیت‌های ابری (اختیاری برای ابزارهای محلی)</h2></div>
+      {personalToken ? (
+        <div className="space-y-2 text-xs leading-6">
+          <p className="text-[#34B87E]">کلید دسترسی شخصی ثبت شده است.</p>
+          <p className="text-[#A4AAB6]">{capabilitiesBusy ? "در حال بررسی سرویس ابری…" : capabilities?.message || "وضعیت سرویس ابری هنوز دریافت نشده است."}</p>
+          <button type="button" onClick={() => { localStorage.removeItem("rayan_singing_personal_token_v1"); sessionStorage.removeItem("rayan_singing_personal_token_v1"); setPersonalToken(""); setTokenDraft(""); setCapabilities(null); setEnrollment(null); setJob(null); setAudioUrl(old => { if (old) URL.revokeObjectURL(old); return ""; }); }} className="text-[#F4A6A6] underline">قطع اتصال کلید ابری از این دستگاه</button>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <p className="text-xs leading-6 text-[#A4AAB6]">برای ثبت پروفایل صدا و پردازش ابری، کلید دسترسی شخصی لازم است. تحلیل تلفظ فارسی، ورود MIDI و تطبیق هجاها بدون این کلید هم در همین دستگاه در دسترس‌اند.</p>
+          <input type="password" autoComplete="off" value={tokenDraft} onChange={e=>setTokenDraft(e.target.value)} placeholder="کلید دسترسی شخصی" className={field} dir="ltr"/>
+          <button type="button" onClick={()=>{const value=tokenDraft.trim();if(value.length<32){setError("کلید دسترسی باید معتبر باشد.");return;}localStorage.setItem("rayan_singing_personal_token_v1",value);sessionStorage.removeItem("rayan_singing_personal_token_v1");setPersonalToken(value);setError("");}} className="w-full rounded-lg bg-[#E8A33D] px-4 py-3 text-sm font-semibold text-[#0E0F12]">اتصال قابلیت‌های ابری</button>
+        </div>
+      )}
+    </section>
 
     <PersianPairCapture personalToken={personalToken} />
 
