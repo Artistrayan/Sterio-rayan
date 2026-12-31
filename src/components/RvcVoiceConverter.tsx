@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { AudioLines, Download, Loader2, RefreshCw, ShieldCheck, Wand2 } from "lucide-react";
 import { convertRvcVoice, getRvcCapabilities, getRvcGpuCheck, getRvcModels, type RvcCapabilities, type RvcGpuCheck, type RvcModel } from "../lib/rvcClient";
+import { normalizeAudioUpload } from "../lib/audioFormats";
 
 interface Props {
   getAccessToken: () => Promise<string>;
@@ -108,7 +109,7 @@ export function RvcVoiceConverter({ getAccessToken }: Props) {
     </div>
     <label className="block space-y-1.5">
       <span className="text-xs text-[#A4AAB6]">فایل آواز مبدأ (حداکثر ۳۰ مگابایت)</span>
-      <input type="file" accept="audio/wav,audio/x-wav,audio/mpeg,audio/mp4,audio/ogg,audio/flac,.wav,.mp3,.m4a,.ogg,.flac" onChange={event => { setSource(event.target.files?.[0] || null); setAudioUrl(old => { if (old) URL.revokeObjectURL(old); return ""; }); }} className="block w-full text-xs text-[#A4AAB6] file:ml-3 file:rounded-lg file:border-0 file:bg-[#292D36] file:px-3 file:py-2 file:text-[#F2F3F5]"/>
+      <input type="file" accept="audio/wav,audio/x-wav,audio/mpeg,audio/mp4,audio/ogg,audio/flac,.wav,.mp3,.m4a,.ogg,.flac" onChange={event => { const file=event.target.files?.[0]; if(!file){setSource(null);return;} try { if(file.size > 30 * 1024 * 1024) throw new Error("حجم فایل آواز نباید بیشتر از ۳۰ مگابایت باشد."); setSource(normalizeAudioUpload(file,["audio/wav","audio/mpeg","audio/mp4","audio/ogg","audio/flac"])); setError(""); setAudioUrl(old => { if (old) URL.revokeObjectURL(old); return ""; }); } catch(error) { setSource(null);setError(error instanceof Error ? error.message : "قالب فایل صوتی پشتیبانی نمی‌شود.");event.currentTarget.value=""; } }} className="block w-full text-xs text-[#A4AAB6] file:ml-3 file:rounded-lg file:border-0 file:bg-[#292D36] file:px-3 file:py-2 file:text-[#F2F3F5]"/>
       {source && <span className="text-[11px] text-[#D8DCE4]">{source.name} · {(source.size / 1024 / 1024).toFixed(2)} MB</span>}
     </label>
     <label className="block space-y-1.5">
