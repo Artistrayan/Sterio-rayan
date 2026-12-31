@@ -1266,6 +1266,7 @@ export default function App() {
             lyrics={lyrics}
             bpm={arrangement.bpm}
             getAccessToken={getRvcAccessToken}
+            canManagePrivateDataset={firebaseUser?.email?.toLowerCase() === "tattoo.rayan2015@gmail.com"}
           />
         )}
 
