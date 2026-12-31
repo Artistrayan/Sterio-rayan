@@ -206,17 +206,36 @@ export async function handleRvcRequest(request, env, url) {
   }
 
   if (path === "/api/v1/rvc/capabilities" && request.method === "GET") {
+    let inferenceReady = false;
+    if (provider) {
+      try {
+        const probe = await fetch(`${provider.base}/v1/rvc/models`, {
+          headers: { Authorization: `Bearer ${provider.secret}`, "X-Rayan-Owner-Id": auth.ownerId, Accept: "application/json" },
+          signal: AbortSignal.timeout(30000),
+        });
+        if (probe.ok) {
+          const catalog = await probe.json();
+          inferenceReady = Array.isArray(catalog.models) && catalog.models.some(model =>
+            model?.id === "RayanPersianSinging" && model.status === "ready" && model.task === "voice_conversion"
+          );
+        }
+      } catch {
+        inferenceReady = false;
+      }
+    }
     return json({
       service: "rayan-rvc",
       access: "private",
       providerConfigured: Boolean(provider),
-      inferenceReady: Boolean(provider),
+      inferenceReady,
       conversion: "singing-to-singing-voice-conversion",
       sourceRequired: "singing-audio",
       output: { format: "wav", accompaniment: false },
-      message: provider
-        ? "سرویس RVC تنظیم شده است؛ سلامت مدل و تبدیل فارسی باید با آزمون واقعی تأیید شود."
-        : "موتور RVC هنوز به سرویس GPU متصل نشده است.",
+      message: inferenceReady
+        ? "مدل RayanPersianSinging در فهرست سرویس آماده است؛ تبدیل واقعی هنوز با فایل آواز آزموده نشده است."
+        : provider
+          ? "اتصال GPU تنظیم است، اما آماده‌بودن مدل RayanPersianSinging از سرویس تأیید نشد."
+          : "موتور RVC هنوز به سرویس GPU متصل نشده است.",
     });
   }
 
