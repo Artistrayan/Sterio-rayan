@@ -29,16 +29,70 @@ function validModelId(value) {
   return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(value);
 }
 
+const RVC_ALLOWED_EMAIL = "tattoo.rayan2015@gmail.com";
+let firebaseJwksCache = { expiresAt: 0, keys: [] };
+
+function decodeBase64Url(value) {
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+async function verifyFirebaseIdentityToken(request) {
+  const authorization = request.headers.get("Authorization") || "";
+  const match = authorization.match(/^Bearer ([A-Za-z0-9._~-]+)$/);
+  if (!match) return null;
+  const parts = match[1].split(".");
+  if (parts.length !== 3) return null;
+  let header;
+  let claims;
+  try {
+    header = JSON.parse(new TextDecoder().decode(decodeBase64Url(parts[0])));
+    claims = JSON.parse(new TextDecoder().decode(decodeBase64Url(parts[1])));
+  } catch { return null; }
+  if (header.alg !== "RS256" || typeof header.kid !== "string" ||
+      typeof claims.aud !== "string" || claims.iss !== `https://securetoken.google.com/${claims.aud}` ||
+      claims.email !== RVC_ALLOWED_EMAIL || claims.email_verified !== true ||
+      typeof claims.sub !== "string" || !claims.sub || claims.sub.length > 128) return null;
+  const now = Math.floor(Date.now() / 1000);
+  if (!Number.isFinite(claims.exp) || claims.exp <= now ||
+      !Number.isFinite(claims.iat) || claims.iat > now + 300 ||
+      !Number.isFinite(claims.auth_time) || claims.auth_time > now + 300) return null;
+  try {
+    if (firebaseJwksCache.expiresAt <= Date.now()) {
+      const response = await fetch("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com", {
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!response.ok) return null;
+      const payload = await response.json();
+      if (!Array.isArray(payload.keys)) return null;
+      firebaseJwksCache = { keys: payload.keys, expiresAt: Date.now() + 50 * 60 * 1000 };
+    }
+    const jwk = firebaseJwksCache.keys.find(key => key.kid === header.kid && key.kty === "RSA");
+    if (!jwk) return null;
+    const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+    const valid = await crypto.subtle.verify(
+      "RSASSA-PKCS1-v1_5",
+      key,
+      decodeBase64Url(parts[2]),
+      new TextEncoder().encode(`${parts[0]}.${parts[1]}`),
+    );
+    return valid ? { ownerId: claims.sub, email: claims.email } : null;
+  } catch {
+    return null;
+  }
+}
+
 async function authenticate(request, env) {
-  const expected = env.SINGING_PERSONAL_ACCESS_TOKEN?.trim();
-  if (!expected || expected.length < 32) {
-    return { error: json({ error: "کلید دسترسی شخصی در Worker پیکربندی نشده است.", code: "PERSONAL_ACCESS_NOT_CONFIGURED" }, 503) };
+  const identity = await verifyFirebaseIdentityToken(request);
+  if (!identity) {
+    return { error: json({ error: "برای استفاده از موتور RVC با حساب مجاز گوگل وارد شو.", code: "RVC_GOOGLE_AUTH_REQUIRED" }, 401) };
   }
-  const supplied = request.headers.get("X-Rayan-Personal-Token") || "";
-  if (!constantTimeEqual(supplied, expected)) {
-    return { error: json({ error: "کلید دسترسی شخصی معتبر نیست.", code: "PERSONAL_ACCESS_DENIED" }, 401) };
-  }
-  return { ownerId: "rayan-personal" };
+  return { ownerId: identity.ownerId, email: identity.email };
 }
 
 export async function handleRvcRequest(request, env, url) {
@@ -156,7 +210,7 @@ export async function handleRvcRequest(request, env, url) {
       service: "rayan-rvc",
       access: "private",
       providerConfigured: Boolean(provider),
-      inferenceReady: false,
+      inferenceReady: Boolean(provider),
       conversion: "singing-to-singing-voice-conversion",
       sourceRequired: "singing-audio",
       output: { format: "wav", accompaniment: false },
