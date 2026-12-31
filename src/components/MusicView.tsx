@@ -192,7 +192,9 @@ export function MusicView({
         meter: arrangement.meter,
         style: rhythmStyle,
       });
-      onChangeArrangement({ ...arrangement, vocalRhythmPlan: plan });
+      const nextArrangement = { ...arrangement, vocalRhythmPlan: plan };
+      delete nextArrangement.generatedMelody;
+      onChangeArrangement(nextArrangement);
     } catch (cause) {
       setRhythmError(cause instanceof Error ? cause.message : 'ساخت پیشنهاد ریتم خواندن ناموفق بود.');
     } finally {
