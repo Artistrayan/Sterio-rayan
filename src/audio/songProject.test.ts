@@ -36,6 +36,30 @@ test('rejects unknown project formats and malformed musical data', () => {
   })));
 });
 
+test('round-trips generated AI melody and rejects malformed generated notes', () => {
+  const withMelody = {
+    ...arrangement,
+    generatedMelody: {
+      version: 1,
+      engine: 'rayan-ai-melody',
+      bpm: 104,
+      meter: '4/4',
+      key: 'D',
+      scale: 'minor',
+      variationSeed: 123,
+      notes: [
+        { midi: 67, startBeat: 0, durationBeats: 0.75, velocity: 0.8 },
+        { midi: 69, startBeat: 1, durationBeats: 1.25, velocity: 0.7 },
+      ],
+    },
+  };
+  assert.deepEqual(parseRayanCompositionProject(envelope(withMelody)), withMelody);
+  assert.throws(() => parseRayanCompositionProject(envelope({
+    ...arrangement,
+    generatedMelody: { ...withMelody.generatedMelody, notes: [{ midi: 200, startBeat: 0, durationBeats: 1, velocity: 0.8 }] },
+  })));
+});
+
 test('rejects invalid track mixer values before they reach audio rendering', () => {
   assert.throws(() => parseRayanCompositionProject(envelope({
     ...arrangement,
