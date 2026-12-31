@@ -1,4 +1,4 @@
-export type StudioTab = 'record' | 'lyrics' | 'music' | 'vocal' | 'singing' | 'master';
+export type StudioTab = 'record' | 'lyrics' | 'music' | 'vocal' | 'singing' | 'master' | 'rvc';
 
 export type MusicalKey =
   | 'C'
