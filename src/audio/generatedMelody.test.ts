@@ -44,7 +44,7 @@ test('rejects short, malformed or out-of-range model melodies', () => {
 test('clips notes to the supported full-song duration and preserves generation metadata', () => {
   const raw = Array.from({ length: 64 }, (_, index) => ({
     midi: 62 + (index % 7),
-    startBeat: index * 8,
+    startBeat: index * 3.4,
     durationBeats: 1,
     velocity: 0.6,
   }));
