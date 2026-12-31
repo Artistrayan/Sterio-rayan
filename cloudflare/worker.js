@@ -27,9 +27,20 @@ const musicSchema = {
     snare: { type: "array", items: { type: "integer" }, minItems: 16, maxItems: 16 },
     hihat: { type: "array", items: { type: "integer" }, minItems: 16, maxItems: 16 },
     perc: { type: "array", items: { type: "integer" }, minItems: 16, maxItems: 16 },
+    melodyNotes: {
+      type: "array", minItems: 24, maxItems: 512,
+      items: {
+        type: "object",
+        properties: {
+          midi: { type: "integer" }, startBeat: { type: "number" },
+          durationBeats: { type: "number" }, velocity: { type: "number" }
+        },
+        required: ["midi","startBeat","durationBeats","velocity"]
+      }
+    },
     arrangementNotes: { type: "string" }, vocalStyleHint: { type: "string" }
   },
-  required: ["name","bpm","key","scale","meter","chordDegrees","kick","snare","hihat","perc","arrangementNotes"]
+  required: ["name","bpm","key","scale","meter","chordDegrees","kick","snare","hihat","perc","melodyNotes","arrangementNotes"]
 };
 
 const songifySchema = {
@@ -185,8 +196,33 @@ async function handleLyrics(request, env, body) {
 }
 async function handleMusic(request, env, body) {
   const genre = txt(body.genre, "پاپ مدرن", 80), mood = txt(body.mood, "احساسی", 80);
-  const prompt = `یک تنظیم موسیقی اجرایی بساز. سبک: ${genre}، حس: ${mood}، انرژی: ${Math.max(0,Math.min(100,Number(body.energy)||65))}/100، حس ایرانی: ${body.preferPersianFeel===true?"بله، ۶/۸ و تمبک مجاز":"اختیاری"}. متن ترانه: ${txt(body.lyrics,"",1600)}. الگوهای kick/snare/hihat/perc دقیقاً ۱۶ عدد صفر یا یک و chordDegrees دقیقاً ۴ درجه از صفر تا شش باشد.`;
-  return geminiStructured(request, env, prompt, "تنظیم‌کننده حرفه‌ای موسیقی فارسی باش و فقط JSON معتبر برگردان.", musicSchema);
+  const energy = Math.max(0, Math.min(100, Number(body.energy) || 65));
+  const variationSeed = Number.isInteger(body.variationSeed) ? body.variationSeed : 1;
+  const lyrics = txt(body.lyrics, "", 4000);
+  const prompt = [
+    "یک آهنگ‌ساز و ملودی‌پرداز حرفه‌ای فارسی هستی. یک تنظیم کامل همراه با ملودی لید واقعاً تازه بساز؛ فقط تمپوی یک ملودی ثابت را عوض نکن.",
+    "سبک: " + genre + "؛ حس: " + mood + "؛ انرژی: " + energy + "/100؛ حس ایرانی: " + (body.preferPersianFeel === true ? "بله؛ ریتم ۶/۸ و پرکاشن ایرانی در صورت تناسب" : "بر اساس شعر انتخاب کن"),
+    "شناسه تنوع این اجرا: " + variationSeed + ". با هر شناسه باید ایده ملودیک متفاوتی بسازی.",
+    "متن کامل ترانه و ترتیب بندها را رعایت کن:\n" + (lyrics || "متن وجود ندارد؛ یک تم سازی اصیل با هوک مشخص بساز."),
+    "ملودی کامل را در ساختار مقدمه، ورس اول، پیش‌کورس، کورس، ورس دوم، کورس دوم، بریج، کورس پایانی و پایان بساز.",
+    "زمان نت‌ها از ضرب صفر و برای ۵۶ میزان کامل باشد؛ هر میزان در ۴/۴ چهار ضرب و در ۶/۸ سه ضرب دارد.",
+    "بین ۸۰ تا ۱۸۰ نت معنادار تولید کن؛ از لوپ چهارنُتی تکراری پرهیز کن. طول نت‌ها متنوع، جمله‌بندی با مکث و تنفس، حرکت پله‌ای همراه با پرش‌های هدفمند، پایان جمله‌های هماهنگ با آکورد، هوک مشخص کورس و بریج متضاد باشد.",
+    "همه نت‌ها در گام انتخابی باشند؛ MIDI بین ۴۸ تا ۸۴، کشش ۰٫۲ تا ۳٫۵ ضرب و velocity بین ۰٫۳۵ تا ۰٫۹۵. نت‌ها بر اساس startBeat مرتب و ملودی لید تک‌صدایی و بدون هم‌پوشانی باشد.",
+    "kick، snare، hihat و perc هرکدام دقیقاً ۱۶ عدد صفر یا یک و chordDegrees دقیقاً چهار درجه بین صفر تا شش باشد. در کنار ملودی توضیح کوتاه فارسی بده."
+  ].join("\n");
+  const result = await geminiStructured(
+    request,
+    env,
+    prompt,
+    "آهنگ‌ساز و تنظیم‌کننده حرفه‌ای موسیقی فارسی باش. ملودی باید از وزن و آوای شعر الهام بگیرد و بین بخش‌های آهنگ تفاوت واقعی داشته باشد. فقط JSON مطابق schema بده.",
+    musicSchema
+  );
+  if (result.response) return result;
+  const notes = result.data?.melodyNotes;
+  if (!Array.isArray(notes) || notes.length < 24 || notes.length > 512) {
+    return { response: json(request, { error: "مدل ملودی کامل و قابل‌استفاده تولید نکرد؛ تنظیم قبلی حفظ شد.", code: "INVALID_MELODY_OUTPUT" }, 502) };
+  }
+  return result;
 }
 async function handleVocalCoach(request, env, body) {
   const stats = body.acousticStats && typeof body.acousticStats === "object" ? JSON.stringify(body.acousticStats).slice(0,2500) : "داده آکوستیکی در دسترس نیست؛ تنظیم عمومی متعادل بده.";
