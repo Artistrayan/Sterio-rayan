@@ -95,6 +95,36 @@ test('stale vocal rhythm tempo or meter is not applied to the lead melody', () =
   assert.ok(result.warnings.some(warning => warning.includes('هماهنگ نیست')));
 });
 
+test('AI-generated full-song melody replaces the fixed lead motif and preserves variation', () => {
+  const generatedMelody = {
+    version: 1 as const,
+    engine: 'rayan-ai-melody' as const,
+    bpm: 104,
+    meter: '4/4' as const,
+    key: 'D' as const,
+    scale: 'minor' as const,
+    variationSeed: 77,
+    notes: [
+      { midi: 62, startBeat: 0, durationBeats: 0.75, velocity: 0.7 },
+      { midi: 65, startBeat: 1, durationBeats: 1.25, velocity: 0.82 },
+      { midi: 69, startBeat: 3, durationBeats: 0.5, velocity: 0.74 },
+    ],
+  };
+  const result = composeProfessionalArrangement({ ...arrangement, generatedMelody });
+  const lead = result.tracks.find(track => track.id === 'lead')!;
+  assert.deepEqual(lead.notes, generatedMelody.notes);
+  assert.ok(result.warnings.some(warning => warning.includes('ملودی مستقل')));
+
+  const changed = composeProfessionalArrangement({
+    ...arrangement,
+    generatedMelody: { ...generatedMelody, variationSeed: 78, notes: [
+      { midi: 74, startBeat: 0, durationBeats: 1.5, velocity: 0.9 },
+      { midi: 71, startBeat: 2, durationBeats: 1, velocity: 0.68 },
+    ] },
+  });
+  assert.notDeepEqual(changed.tracks.find(track => track.id === 'lead')!.notes, lead.notes);
+});
+
 test('MIDI export is a valid multi-track Standard MIDI file', () => {
   const result = composeProfessionalArrangement(arrangement, { seed: 7 });
   const bytes = exportCompositionMidi(result);
