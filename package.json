@@ -19,7 +19,7 @@
     "test:persian-phonemizer": "tsx --test src/lib/persianPhonemizer.test.ts",
     "test:rvc": "node --test cloudflare/rvc-control-plane.test.js",
     "test:live-update": "node --test cloudflare/live-update.test.js",
-    "test:composer": "tsx --test src/audio/professionalComposer.test.ts",
+    "test:composer": "tsx --test src/audio/professionalComposer.test.ts src/audio/generatedMelody.test.ts",
     "test:song-project": "tsx --test src/audio/songProject.test.ts",
     "test:vocal-rhythm": "tsx --test src/audio/vocalRhythmEngine.test.ts"
   },
