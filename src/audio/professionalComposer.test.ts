@@ -95,6 +95,39 @@ test('stale vocal rhythm tempo or meter is not applied to the lead melody', () =
   assert.ok(result.warnings.some(warning => warning.includes('هماهنگ نیست')));
 });
 
+test('phonetic word content changes the locally proposed lead contour', () => {
+  const basePlan = {
+    version: 1 as const,
+    engine: 'rayan-vocal-rhythm' as const,
+    sourceEngine: 'eSpeak NG WebAssembly',
+    sourceEngineVersion: 'test',
+    bpm: 104,
+    meter: '4/4' as const,
+    style: 'conversational' as const,
+    events: [
+      { tokenIndex: 0, text: 'سلام', ipa: 'sælɒːm', onsetBeat: 0, durationBeats: 1, pauseAfterBeats: 0, phraseIndex: 0, confidence: 'heuristic' as const },
+      { tokenIndex: 1, text: 'دنیا', ipa: 'donjɒː', onsetBeat: 1.25, durationBeats: 1, pauseAfterBeats: 0, phraseIndex: 0, confidence: 'heuristic' as const },
+      { tokenIndex: 2, text: 'آرام', ipa: 'ɒːrɒːm', onsetBeat: 2.5, durationBeats: 1, pauseAfterBeats: 0, phraseIndex: 0, confidence: 'heuristic' as const },
+    ],
+    totalBeats: 4,
+    warnings: [],
+  };
+  const first = composeProfessionalArrangement({ ...arrangement, vocalRhythmPlan: basePlan }, { seed: 1 });
+  const changedPlan = {
+    ...basePlan,
+    events: basePlan.events.map((event, index) => ({
+      ...event,
+      text: ['شب', 'باران', 'تنهایی'][index],
+      ipa: ['ʃæb', 'bɒːrɒːn', 'tænhɒːji'][index],
+    })),
+  };
+  const second = composeProfessionalArrangement({ ...arrangement, vocalRhythmPlan: changedPlan }, { seed: 1 });
+  assert.notDeepEqual(
+    first.tracks.find(track => track.id === 'lead')!.notes.map(note => note.midi),
+    second.tracks.find(track => track.id === 'lead')!.notes.map(note => note.midi),
+  );
+});
+
 test('AI-generated full-song melody replaces the fixed lead motif and preserves variation', () => {
   const generatedMelody = {
     version: 1 as const,
