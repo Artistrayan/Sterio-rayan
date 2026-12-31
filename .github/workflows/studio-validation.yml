@@ -38,7 +38,7 @@ jobs:
       - name: Professional multi-track composer tests
         run: npm run test:composer
       - name: Generated melody engine tests
-        run: npm run test:composer
+        run: npm run test:generated-melody
       - name: Portable song project validation tests
         run: npm run test:song-project
       - name: Persian syllable alignment tests
