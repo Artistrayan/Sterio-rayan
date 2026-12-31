@@ -101,7 +101,7 @@ export function RvcVoiceConverter({ getAccessToken }: Props) {
           {gpuBusy ? <Loader2 size={13} className="animate-spin"/> : <ShieldCheck size={13}/>} آزمون GPU
         </button>
       </div>
-      {capabilities?.providerConfigured && models.length === 0 && <p className="mt-2 text-[11px] leading-5 text-[#E8A33D]">اتصال سرویس GPU برقرار است، اما مدل استنتاج آماده در فهرست خصوصی وجود ندارد. تا انتشار وزن نهایی RVC با فایل .pth و شاخص سازگار .index، تبدیل صدا قابل اجرا نیست.</p>}
+      {capabilities?.providerConfigured && models.length === 0 && <p className="mt-2 text-[11px] leading-5 text-[#E8A33D]">تنظیمات اتصال سرویس GPU ثبت شده است، اما مدل استنتاج آماده در فهرست خصوصی وجود ندارد. تا انتشار وزن نهایی RVC با فایل .pth و شاخص سازگار .index، تبدیل صدا قابل اجرا نیست.</p>}
       {gpu && <div role="status" className="rounded-md border border-white/10 bg-[#15171C] p-2 text-[11px] text-[#A4AAB6]">
         <span className={gpu.available && gpu.cuda ? "text-[#34B87E]" : "text-[#E8A33D]"}>{gpu.available && gpu.cuda ? "GPU آماده است" : "GPU در دسترس نیست"}</span>
         {gpu.deviceName && <span> · {gpu.deviceName}</span>}
