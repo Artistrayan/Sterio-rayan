@@ -28,7 +28,7 @@ const musicSchema = {
     hihat: { type: "array", items: { type: "integer" }, minItems: 16, maxItems: 16 },
     perc: { type: "array", items: { type: "integer" }, minItems: 16, maxItems: 16 },
     melodyNotes: {
-      type: "array", minItems: 24, maxItems: 512,
+      type: "array", minItems: 64, maxItems: 512,
       items: {
         type: "object",
         properties: {
@@ -219,7 +219,7 @@ async function handleMusic(request, env, body) {
   );
   if (result.response) return result;
   const notes = result.data?.melodyNotes;
-  if (!Array.isArray(notes) || notes.length < 24 || notes.length > 512) {
+  if (!Array.isArray(notes) || notes.length < 64 || notes.length > 512) {
     return { response: json(request, { error: "مدل ملودی کامل و قابل‌استفاده تولید نکرد؛ تنظیم قبلی حفظ شد.", code: "INVALID_MELODY_OUTPUT" }, 502) };
   }
   return result;
