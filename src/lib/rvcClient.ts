@@ -1,5 +1,5 @@
 export interface RvcAuth {
-  getPersonalToken: () => string;
+  getPersonalToken: () => Promise<string> | string;
 }
 export interface RvcModel {
   id: string;
@@ -30,10 +30,10 @@ const API_BASE_URL =
   (import.meta.env.DEV ? "" : "https://rayan-stereo-ai.rayan-market.workers.dev");
 
 async function rvcFetch(auth: RvcAuth, path: string, init: RequestInit = {}): Promise<Response> {
-  const token = auth.getPersonalToken();
-  if (!token) throw new Error("کلید دسترسی شخصی را وارد کن.");
+  const token = await auth.getPersonalToken();
+  if (!token) throw new Error("ابتدا با حساب گوگل مجاز وارد شو.");
   const headers = new Headers(init.headers);
-  headers.set("X-Rayan-Personal-Token", token);
+  headers.set("Authorization", `Bearer ${token}`);
   headers.set("Accept", headers.get("Accept") || "application/json");
   const response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers, credentials: "omit", cache: "no-store" });
   if (!response.ok) {
