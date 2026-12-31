@@ -118,20 +118,43 @@ function applyVocalRhythmGuide(
     group.push(event);
     phraseGroups.set(event.phraseIndex, group);
   }
-  const contour = [0, 2, 4, 3, 2, 1, 3, 0];
+
   let created = 0;
   for (const [phraseIndex, phrase] of [...phraseGroups.entries()].sort((a, b) => a[0] - b[0])) {
     phrase.sort((a, b) => a.onsetBeat - b.onsetBeat || a.tokenIndex - b.tokenIndex);
     const rootDegree = progression[phraseIndex % progression.length] ?? 0;
+    const phraseIdentity = phrase.map((event) => event.ipa).join('|');
+    const phraseRandom = createRandom(hashSeed(String(phraseIndex) + '|' + phraseIdentity + '|' + rootDegree + '|' + scale));
+    const vowelPattern = phrase.map((event) => (event.ipa.match(/[ɑɐæəɛɪɔɵʊuɨɜɒaeiou]/giu) ?? []).length);
+    let previousOffset = phraseRandom() > 0.5 ? 2 : 4;
+
     phrase.forEach((event, index) => {
       if (event.onsetBeat >= totalBeats) return;
       const start = Math.max(0, event.onsetBeat);
       const duration = Number(Math.min(event.durationBeats * 0.92, totalBeats - start).toFixed(4));
       if (duration < 0.04) return;
-      const degree = rootDegree + contour[index % contour.length];
-      const octave = index % 5 === 4 ? 5 : 4;
+
+      const isFirst = index === 0;
+      const isLast = index === phrase.length - 1;
+      const vowelLoad = vowelPattern[index] ?? 1;
+      let offset: number;
+      if (isFirst) {
+        offset = phraseRandom() > 0.5 ? 0 : 2;
+      } else if (isLast) {
+        offset = phraseRandom() > 0.58 ? 0 : 4;
+      } else {
+        const direction = phraseRandom();
+        const step = direction < 0.2 ? -2 : direction < 0.43 ? -1 : direction < 0.68 ? 1 : direction < 0.88 ? 2 : 3;
+        const prosodicLift = vowelLoad >= 2 && phraseRandom() > 0.55 ? 1 : 0;
+        offset = clamp(previousOffset + step + prosodicLift, 0, 7);
+        if (phraseRandom() > 0.82) offset = [0, 2, 4, 5, 7][Math.floor(phraseRandom() * 5)];
+      }
+      previousOffset = offset;
+
+      const degree = rootDegree + offset;
+      const octave = 4 + (offset >= 5 && phraseRandom() > 0.45 ? 1 : 0);
       const midi = degreePitch(degree, octave, key, scale);
-      const phraseAccent = index === 0 ? 0.78 : index === phrase.length - 1 ? 0.68 : 0.58;
+      const phraseAccent = isFirst ? 0.76 : isLast ? 0.7 : 0.48 + phraseRandom() * 0.2;
       addNote(lead, midi, start, duration, phraseAccent);
       created += 1;
     });
