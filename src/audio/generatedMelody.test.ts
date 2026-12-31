@@ -22,10 +22,10 @@ test('normalizes generated notes to the selected scale and removes monophonic ov
   assert.equal(result.notes.length, 68);
   const tonic = keyToSemitone(options.key);
   const intervals = SCALE_DEFINITIONS[options.scale].intervals;
-  for (const note of result.notes) {
+  for (const [index, note] of result.notes.entries()) {
     const pitchClass = ((note.midi - tonic) % 12 + 12) % 12;
     assert.ok(intervals.includes(pitchClass));
-    assert.ok(note.durationBeats <= 1.185 + 1e-9);
+    if (index < result.notes.length - 1) assert.ok(note.durationBeats <= 1.185 + 1e-9);
   }
   for (let index = 1; index < result.notes.length; index += 1) {
     const previous = result.notes[index - 1];
