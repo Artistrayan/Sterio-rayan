@@ -143,16 +143,21 @@ app.post('/api/ai/music', async (req: Request, res: Response) => {
       'Respect melodic phrasing, Persian prosody, breath points, chord tones, tension and resolution, and section contrast. ' +
       'All explanations must be in clear Persian. Respond strictly with valid JSON matching the schema.';
 
-    const prompt =
-      \`Compose a complete original song arrangement and its actual lead melody.\\n\` +
-      \`Genre: \${genre}\\nMood: \${mood}\\nEnergy (0-100): \${energy}\\nPersian rhythmic flavor: \${preferPersianFeel ? 'Yes (consider 6/8, Persian accent and percussion)' : 'Choose what best serves the lyric'}\\n\` +
-      \`Variation seed: \${Number.isInteger(variationSeed) ? variationSeed : 1}. This must produce a distinct melodic idea, not just a changed tempo.\\n\` +
-      (lyrics ? \`Complete lyrics, preserve line/section order and use their syllabic stress and natural Persian pronunciation:\\n\${String(lyrics).slice(0, 4000)}\\n\` : 'No lyrics supplied: write a coherent instrumental lead theme with a clear memorable hook.\\n') +
-      \`Return a complete lead melody across the full song form: intro, verse 1, pre-chorus, chorus, verse 2, chorus 2, bridge, final chorus, outro. \` +
-      \`Use beat positions from zero across the complete song (56 bars; 4 beats per 4/4 bar or 3 beats per 6/8 bar). \` +
-      \`Create 80-180 musically meaningful notes, not a repeated 4-note loop. Use rests between phrases, varied note lengths, stepwise motion with occasional purposeful leaps, chord-aware phrase endings, a distinct chorus hook, and a contrasting bridge. \` +
-      \`Every note must fit the selected key and scale; MIDI pitch 48-84; duration 0.2-3.5 beats; velocity 0.35-0.95. Sort notes by startBeat and avoid overlapping monophonic lead notes. \` +
-      \`Also provide exact 16-element 0/1 arrays for kick, snare, hihat and perc, plus exactly 4 chord degrees 0-6. Keep percussion supportive of the lead.\`;
+    const prompt = [
+      'Compose a complete original song arrangement and its actual lead melody.',
+      'Genre: ' + genre + '\nMood: ' + mood + '\nEnergy (0-100): ' + energy
+        + '\nPersian rhythmic flavor: ' + (preferPersianFeel ? 'Yes (consider 6/8, Persian accent and percussion)' : 'Choose what best serves the lyric'),
+      'Variation seed: ' + (Number.isInteger(variationSeed) ? variationSeed : 1)
+        + '. Produce a distinct melodic idea, not just a changed tempo.',
+      lyrics
+        ? 'Complete lyrics, preserve line/section order and use their syllabic stress and natural Persian pronunciation:\n' + String(lyrics).slice(0, 4000)
+        : 'No lyrics supplied: write a coherent instrumental lead theme with a clear memorable hook.',
+      'Return a complete lead melody across the full song form: intro, verse 1, pre-chorus, chorus, verse 2, chorus 2, bridge, final chorus, outro.',
+      'Use beat positions from zero across the complete song (56 bars; 4 beats per 4/4 bar or 3 beats per 6/8 bar).',
+      'Create 80-180 musically meaningful notes, not a repeated 4-note loop. Use rests between phrases, varied note lengths, stepwise motion with occasional purposeful leaps, chord-aware phrase endings, a distinct chorus hook, and a contrasting bridge.',
+      'Every note must fit the selected key and scale; MIDI pitch 48-84; duration 0.2-3.5 beats; velocity 0.35-0.95. Sort notes by startBeat and avoid overlapping monophonic lead notes.',
+      'Also provide exact 16-element 0/1 arrays for kick, snare, hihat and perc, plus exactly 4 chord degrees 0-6. Keep percussion supportive of the lead.',
+    ].join('\n');
 
     const interaction = await ai.interactions.create({
       model: MODEL_NAME,
