@@ -40,7 +40,7 @@ function request(path, init = {}) {
 
 test("RVC capabilities report unavailable honestly when no GPU provider is configured", async () => {
   const req = request("/api/v1/rvc/capabilities");
-  const res = await handleRvcRequest(req, { SINGING_PERSONAL_ACCESS_TOKEN: token }, new URL(req.url));
+  const res = await handleRvcRequest(req, {}, new URL(req.url));
   assert.equal(res.status, 200);
   const body = await res.json();
   assert.equal(body.providerConfigured, false);
@@ -57,7 +57,7 @@ test("RVC routes require a verified Google identity token", async () => {
 
 test("RVC model listing does not call an unconfigured provider", async () => {
   const req = request("/api/v1/rvc/models");
-  const res = await handleRvcRequest(req, { SINGING_PERSONAL_ACCESS_TOKEN: token }, new URL(req.url));
+  const res = await handleRvcRequest(req, {}, new URL(req.url));
   assert.equal(res.status, 503);
   assert.equal((await res.json()).code, "RVC_ENGINE_UNAVAILABLE");
 });
@@ -140,7 +140,7 @@ test("RVC dataset intake refuses upload without a separate affirmative consent h
   form.set("singing", new File([new Uint8Array([1])], "singing.wav", { type: "audio/wav" }));
   form.set("manifest", new File(["{}"], "manifest.json", { type: "application/json" }));
   const req = request("/api/v1/rvc/dataset/pair", { method: "POST", body: form });
-  const res = await handleRvcRequest(req, { SINGING_PERSONAL_ACCESS_TOKEN: token }, new URL(req.url));
+  const res = await handleRvcRequest(req, {}, new URL(req.url));
   assert.equal(res.status, 403);
   assert.equal((await res.json()).code, "TRAINING_CONSENT_REQUIRED");
 });
@@ -206,7 +206,7 @@ test("RVC dataset upload reconstructs transcript for older clients from the orig
 
 test("RVC dataset deletion validates pair identifiers before provider access", async () => {
   const req = request("/api/v1/rvc/dataset/pair/not-a-valid-id", { method: "DELETE" });
-  const res = await handleRvcRequest(req, { SINGING_PERSONAL_ACCESS_TOKEN: token }, new URL(req.url));
+  const res = await handleRvcRequest(req, {}, new URL(req.url));
   assert.equal(res.status, 404);
 });
 
