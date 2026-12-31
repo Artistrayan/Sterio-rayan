@@ -20,6 +20,63 @@ test("production Worker routes RVC capabilities instead of returning the generic
   assert.equal(payload.providerConfigured, false);
 });
 
+
+test("production Worker returns a full lyric-aware melody for AI music requests", async () => {
+  const originalFetch = globalThis.fetch;
+  let upstreamRequest;
+  const melodyNotes = Array.from({ length: 24 }, (_, index) => ({
+    midi: 62 + (index % 7),
+    startBeat: index * 1.5,
+    durationBeats: 0.75,
+    velocity: 0.7,
+  }));
+  const generated = {
+    name: "ملودی تازه",
+    bpm: 104,
+    key: "D",
+    scale: "minor",
+    meter: "4/4",
+    chordDegrees: [0, 5, 3, 4],
+    kick: Array(16).fill(0),
+    snare: Array(16).fill(0),
+    hihat: Array(16).fill(0),
+    perc: Array(16).fill(0),
+    melodyNotes,
+    arrangementNotes: "ملودی اختصاصی بر اساس متن.",
+    vocalStyleHint: "با مکث‌های طبیعی بخوان.",
+  };
+  globalThis.fetch = async (_url, init) => {
+    upstreamRequest = JSON.parse(init.body);
+    return new Response(JSON.stringify({ output_text: JSON.stringify(generated) }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+  try {
+    const request = new Request("https://worker.example/api/ai/music", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "https://sterio-rayan.pages.dev" },
+      body: JSON.stringify({
+        genre: "پاپ",
+        mood: "احساسی",
+        lyrics: "باران آرام می‌بارد",
+        energy: 70,
+        variationSeed: 20261231,
+      }),
+    });
+    const response = await worker.fetch(request, { GEMINI_API_KEY: "test-key" });
+    assert.equal(response.status, 200);
+    const payload = await response.json();
+    assert.equal(payload.melodyNotes.length, 24);
+    assert.equal(payload.melodyNotes[0].midi, 62);
+    assert.ok(upstreamRequest.input.includes("باران آرام می‌بارد"));
+    assert.ok(upstreamRequest.input.includes("20261231"));
+    assert.ok(upstreamRequest.response_format.schema.required.includes("melodyNotes"));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("production Worker handles browser preflight for RVC routes", async () => {
   const request = new Request("https://worker.example/api/v1/rvc/capabilities", {
     method: "OPTIONS",
