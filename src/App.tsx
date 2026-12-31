@@ -8,7 +8,8 @@ import { MusicView } from './components/MusicView';
 import { VocalMixView } from './components/VocalMixView';
 import { MasterExportView } from './components/MasterExportView';
 import { SingingLabView } from './components/SingingLabView';
-import { observeFirebaseUser, signInWithGoogle, signOutFirebase } from './lib/firebaseAuth';
+import { RvcVoiceConverter } from './components/RvcVoiceConverter';
+import { getFirebaseIdToken, observeFirebaseUser, signInWithGoogle, signOutFirebase } from './lib/firebaseAuth';
 import type { User } from 'firebase/auth';
 import type {
   AcousticStats,
@@ -72,7 +73,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<StudioTab>(() => {
     try {
       const t = new URLSearchParams(window.location.search).get('tab');
-      if (t === 'record' || t === 'lyrics' || t === 'music' || t === 'vocal' || t === 'singing' || t === 'master') {
+      if (t === 'record' || t === 'lyrics' || t === 'music' || t === 'vocal' || t === 'singing' || t === 'master' || t === 'rvc') {
         return t;
       }
     } catch {
@@ -147,6 +148,8 @@ export default function App() {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
 
   useEffect(() => observeFirebaseUser(setFirebaseUser, (error) => setStatusError(error.message)), []);
+
+  const getRvcAccessToken = useCallback(() => getFirebaseIdToken(), []);
 
   const handleGoogleSignIn = useCallback(async () => {
     try {
@@ -1263,6 +1266,18 @@ export default function App() {
             lyrics={lyrics}
             bpm={arrangement.bpm}
           />
+        )}
+
+        {activeTab === 'rvc' && (
+          firebaseUser?.email?.toLowerCase() === 'tattoo.rayan2015@gmail.com' ? (
+            <RvcVoiceConverter getAccessToken={getRvcAccessToken} />
+          ) : (
+            <section dir="rtl" className="mx-auto max-w-2xl rounded-xl border border-white/10 bg-[#15171C] p-6 text-center">
+              <h2 className="text-lg font-semibold text-[#F2F3F5]">دسترسی خصوصی موتور RVC</h2>
+              <p className="mt-3 text-sm leading-7 text-[#A4AAB6]">برای استفاده از این بخش، با حساب گوگل مجاز وارد شو.</p>
+              {!firebaseUser && <button type="button" onClick={handleGoogleSignIn} className="mt-4 rounded-lg bg-[#E8A33D] px-4 py-2 text-sm font-semibold text-[#0E0F12]">ورود با گوگل</button>}
+            </section>
+          )
         )}
 
         {activeTab === 'master' && (
