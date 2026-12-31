@@ -6,13 +6,13 @@ import worker from "./worker.js";
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const jwk = { ...publicKey.export({ format: "jwk" }), kid: "rayan-test-key", alg: "RS256", use: "sig" };
 const jwksUrl = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
-function makeFirebaseToken() {
+function makeFirebaseToken(projectId = "robotic-maker-99v0l") {
   const now = Math.floor(Date.now() / 1000);
   const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
   const header = encode({ alg: "RS256", typ: "JWT", kid: jwk.kid });
   const claims = encode({
-    aud: "robotic-maker-99v0l",
-    iss: "https://securetoken.google.com/robotic-maker-99v0l",
+    aud: projectId,
+    iss: `https://securetoken.google.com/${projectId}`,
     sub: "stereo-rayan-test-owner",
     email: "tattoo.rayan2015@gmail.com",
     email_verified: true,
@@ -48,6 +48,15 @@ test("production Worker routes RVC capabilities instead of returning the generic
   assert.equal(payload.providerConfigured, false);
 });
 
+
+test("RVC rejects a valid Firebase token issued by a different project", async () => {
+  const request = new Request("https://worker.example/api/v1/rvc/capabilities", {
+    method: "GET",
+    headers: { Authorization: `Bearer ${makeFirebaseToken("untrusted-project")}` },
+  });
+  const response = await withFirebaseJwks(() => worker.fetch(request, {}));
+  assert.equal(response.status, 401);
+});
 
 test("production Worker returns a full lyric-aware melody for AI music requests", async () => {
   const originalFetch = globalThis.fetch;
