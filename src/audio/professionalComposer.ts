@@ -331,8 +331,27 @@ export function composeProfessionalArrangement(
   const compositionWarnings = arrangement.scale === 'shur' || arrangement.scale === 'phrygian_dominant'
     ? ['گام‌های ایرانی در این خروجی با کوک ۱۲ نیم‌پرده‌ای MIDI تقریب زده شده‌اند؛ ربع‌پرده‌ها هنوز در این نسخه اعمال نمی‌شوند.']
     : [];
+  const generatedMelody = arrangement.generatedMelody;
   const rhythmPlan = arrangement.vocalRhythmPlan;
-  if (rhythmPlan) {
+  if (arrangement.noteEdits?.lead !== undefined) {
+    if (generatedMelody || rhythmPlan) compositionWarnings.push('نت‌های دستی ترک ملودی فعال هستند و بر ملودی تولیدشده اولویت دارند.');
+  } else if (generatedMelody) {
+    const compatible = generatedMelody.bpm === bpm && generatedMelody.meter === meter
+      && generatedMelody.key === arrangement.key && generatedMelody.scale === arrangement.scale;
+    if (!compatible) {
+      compositionWarnings.push('ملودی تولیدشده با سرعت، میزان یا گام فعلی هماهنگ نیست؛ دوباره ملودی بساز.');
+    } else {
+      lead.notes = generatedMelody.notes
+        .filter((note) => Number.isFinite(note.startBeat) && note.startBeat >= 0 && note.startBeat < barCursor * beatsPerBar)
+        .map((note) => ({
+          midi: clamp(Math.round(note.midi), 0, 127),
+          startBeat: note.startBeat,
+          durationBeats: clamp(note.durationBeats, 0.04, Math.min(16, barCursor * beatsPerBar - note.startBeat)),
+          velocity: clamp(note.velocity, 0.01, 1),
+        }));
+      compositionWarnings.push('ملودی مستقل تولیدشده با هوش مصنوعی در ترک Lead اجرا می‌شود؛ نت‌ها در Piano Roll قابل ویرایش‌اند.');
+    }
+  } else if (rhythmPlan) {
     if (rhythmPlan.bpm !== bpm || rhythmPlan.meter !== meter) {
       compositionWarnings.push('طرح ریتم خواندن با سرعت یا میزان فعلی تنظیم هماهنگ نیست؛ برای ساخت ملودی راهنما، پیشنهاد ریتم را دوباره تولید کن.');
     } else if (arrangement.noteEdits?.lead !== undefined) {
