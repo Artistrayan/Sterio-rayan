@@ -1,10 +1,14 @@
 # Singing engine readiness and provider decision
 
-## Current deployment status — 2026-12-27
+## Current deployment status — 2026-12-31
 
-A separate RVC singing-to-singing voice-conversion provider is now deployed at the private Hugging Face Space. Its Cloudflare Worker routes, private-token synchronization, authenticated model catalog, and real ZeroGPU/CUDA allocation have been verified. The GPU probe reported CUDA available on an NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb.
+A separate RVC singing-to-singing voice-conversion provider is deployed at the private Hugging Face Space. The deployment workflow, private-token synchronization, authenticated model catalog, and a real ZeroGPU/CUDA allocation were previously verified. The GPU probe reported CUDA available on an NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb.
 
-The private RVC model repository currently contains zero trained .pth checkpoints, zero .index files, and no training audio dataset. Therefore the provider infrastructure is operational, but RVC inference is not yet ready.
+The Rayan PersianSinging training run reached epoch 200. The final local Generator/Discriminator checkpoint pair for epoch 200 was verified in the training environment, according to the training completion output and the project owner's confirmation. This confirms training completion, not publication of the inference model.
+
+The final inference release is still pending: the exported root-level `.pth` inference checkpoint and its matching `.index` have not been independently verified in the private model repository or in the Space's authenticated model catalog. The model repository has a Hugging Face storage-quota/history issue. Do not mark RVC inference as ready until both files are privately published and the Space catalog reports the matching model. The training dataset is stored separately in the private `Artistrayan/rayan-stereo-dataset` repository; it is not expected to appear in the model repository.
+
+The RVC health check now distinguishes resumable G/D optimizer checkpoints from deployable inference weight/index pairs and checks the separate dataset repository. A successful infrastructure health check alone is not proof of inference readiness.
 
 This RVC provider is not the Persian lyrics-to-singing engine described by the API contract below. It converts an existing singing performance into a trained target voice; it does not generate singing from text, create melody, or convert ordinary speech into singing. The Persian speech-to-singing API and model remain unimplemented/research-only. Do not mark the product's Persian singing synthesis as ready.
 
