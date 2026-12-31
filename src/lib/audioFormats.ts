@@ -3,7 +3,6 @@ const MIME_BY_EXTENSION: Record<string, string> = {
   wave: "audio/wav",
   mp3: "audio/mpeg",
   m4a: "audio/mp4",
-  mp4: "audio/mp4",
   webm: "audio/webm",
   ogg: "audio/ogg",
   oga: "audio/ogg",
@@ -24,7 +23,7 @@ export function normalizeAudioUpload(file: File, allowedMimeTypes: readonly stri
 
   const extension = file.name.split(".").pop()?.toLowerCase() || "";
   const inferredMime = MIME_BY_EXTENSION[extension];
-  const suppliedMime = file.type.trim().toLowerCase();
+  const suppliedMime = file.type.trim().toLowerCase().split(";")[0];
   const detectedMime = suppliedMime || inferredMime || "";
   const mimeType = MIME_ALIASES[detectedMime] || detectedMime;
 
