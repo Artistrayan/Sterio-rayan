@@ -1265,6 +1265,7 @@ export default function App() {
             activeTakeId={activeTakeId}
             lyrics={lyrics}
             bpm={arrangement.bpm}
+            getAccessToken={getRvcAccessToken}
           />
         )}
 
