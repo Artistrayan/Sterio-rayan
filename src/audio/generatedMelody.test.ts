@@ -25,7 +25,7 @@ test('normalizes generated notes to the selected scale and removes monophonic ov
   for (const note of result.notes) {
     const pitchClass = ((note.midi - tonic) % 12 + 12) % 12;
     assert.ok(intervals.includes(pitchClass));
-    assert.ok(note.durationBeats <= 1.185);
+    assert.ok(note.durationBeats <= 1.185 + 1e-9);
   }
   for (let index = 1; index < result.notes.length; index += 1) {
     const previous = result.notes[index - 1];
