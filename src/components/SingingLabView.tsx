@@ -228,7 +228,7 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm, getAc
     <header className="space-y-2">
       <div className="flex items-center gap-2 text-[#E8A33D]"><Music2 size={22}/><h1 className="text-lg font-bold text-[#F2F3F5]">آزمایشگاه آواز با صدای خودم</h1></div>
       <div className="rounded-lg border border-white/10 bg-[#0E0F12] p-3 text-xs leading-6">
-        <div className="flex items-center justify-between gap-2"><span className="font-semibold text-[#D8DCE4]">وضعیت زیرساخت آواز</span><span className={capabilities?.inferenceReady ? 'text-[#34B87E]' : 'text-[#E8A33D]'}>{capabilitiesBusy ? 'در حال بررسی' : capabilities?.inferenceReady ? 'آماده' : 'در حال آماده‌سازی'}</span></div>
+        <div className="flex items-center justify-between gap-2"><span className="font-semibold text-[#D8DCE4]">وضعیت زیرساخت آواز</span><span className={capabilities?.inferenceReady ? 'text-[#34B87E]' : 'text-[#E8A33D]'}>{capabilitiesBusy ? 'در حال بررسی' : capabilities?.inferenceReady ? 'آماده' : capabilities?.providerConfigured ? 'مدل نیازمند آزمون' : personalToken ? 'موتور ابری متصل نیست' : 'ابزارهای محلی فعال'}</span></div>
         <p className="text-[#A4AAB6]">پشتیبانی فارسی: {capabilities?.language.status === 'verified' ? 'تأییدشده' : 'هنوز تأیید نشده'} · مدل: {capabilities?.model.id || 'متصل نشده'}</p>
       </div>
     </header>
