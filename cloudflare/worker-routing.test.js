@@ -131,7 +131,7 @@ test("RVC dataset upload accepts a numeric Content-Length below the configured l
   const request = new Request("https://worker.example/api/v1/rvc/dataset/pair", {
     method: "POST",
     headers: {
-      "X-Rayan-Personal-Token": token,
+      "Authorization": `Bearer ${token}`,
       "X-Rayan-Training-Consent": "true",
       "Content-Length": "1203200",
     },
