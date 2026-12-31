@@ -35,3 +35,11 @@ jobs:
       - name: Inspect private checkpoint repository and GPU Space
         id: health
         run: python scripts/check-rvc-model-health.py
+      - name: Preserve private health report for verification
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rvc-private-health-report
+          path: rvc-health-report.md
+          if-no-files-found: ignore
+          retention-days: 1
