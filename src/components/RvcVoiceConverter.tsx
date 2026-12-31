@@ -3,12 +3,12 @@ import { AudioLines, Download, Loader2, RefreshCw, ShieldCheck, Wand2 } from "lu
 import { convertRvcVoice, getRvcCapabilities, getRvcGpuCheck, getRvcModels, type RvcCapabilities, type RvcGpuCheck, type RvcModel } from "../lib/rvcClient";
 
 interface Props {
-  personalToken: string;
+  getAccessToken: () => Promise<string>;
 }
 const panel = "rounded-xl border border-white/[0.08] bg-[#15171C] p-5 space-y-4";
 const field = "w-full rounded-lg border border-white/[0.1] bg-[#0E0F12] px-3 py-2.5 text-sm text-[#F2F3F5] focus:border-[#E8A33D] focus:outline-none";
 
-export function RvcVoiceConverter({ personalToken }: Props) {
+export function RvcVoiceConverter({ getAccessToken }: Props) {
   const [capabilities, setCapabilities] = useState<RvcCapabilities | null>(null);
   const [models, setModels] = useState<RvcModel[]>([]);
   const [gpu, setGpu] = useState<RvcGpuCheck | null>(null);
@@ -23,10 +23,9 @@ export function RvcVoiceConverter({ personalToken }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [audioUrl, setAudioUrl] = useState("");
-  const auth = useMemo(() => ({ getPersonalToken: () => personalToken }), [personalToken]);
+  const auth = useMemo(() => ({ getPersonalToken: getAccessToken }), [getAccessToken]);
 
   const refresh = async () => {
-    if (!personalToken) return;
     setLoading(true);
     setError("");
     try {
@@ -35,7 +34,7 @@ export function RvcVoiceConverter({ personalToken }: Props) {
       if (status.providerConfigured) {
         const available = await getRvcModels(auth);
         setModels(available);
-        setModelId(current => available.some(model => model.id === current) ? current : available[0]?.id || "");
+        setModelId(current => available.some(model => model.id === current) ? current : available.find(model => model.id === "RayanPersianSinging")?.id || available[0]?.id || "");
       } else {
         setModels([]);
         setModelId("");
@@ -61,7 +60,7 @@ export function RvcVoiceConverter({ personalToken }: Props) {
     }
   };
 
-  useEffect(() => { void refresh(); }, [auth, personalToken]);
+  useEffect(() => { void refresh(); }, [auth]);
   useEffect(() => () => { if (audioUrl) URL.revokeObjectURL(audioUrl); }, [audioUrl]);
 
   const handleConvert = async () => {
@@ -94,7 +93,7 @@ export function RvcVoiceConverter({ personalToken }: Props) {
         </span>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-3">
-        <button type="button" onClick={() => void refresh()} disabled={loading || !personalToken} className="inline-flex items-center gap-1 text-[#E8A33D] disabled:opacity-40">
+        <button type="button" onClick={() => void refresh()} disabled={loading} className="inline-flex items-center gap-1 text-[#E8A33D] disabled:opacity-40">
           <RefreshCw size={13}/> بررسی دوباره
         </button>
         <button type="button" onClick={() => void handleGpuCheck()} disabled={gpuBusy || loading || !capabilities?.providerConfigured} className="inline-flex items-center gap-1 text-[#E8A33D] disabled:opacity-40">
