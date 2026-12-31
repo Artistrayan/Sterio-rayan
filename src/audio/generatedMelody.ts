@@ -23,19 +23,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function snapToScale(midi: number, key: MusicalKey, scale: ScaleType): number {
   const intervals = SCALE_DEFINITIONS[scale].intervals;
   const tonic = keyToSemitone(key);
-  const pitchClass = ((midi - tonic) % 12 + 12) % 12;
-  let bestInterval = intervals[0];
+  let bestPitch = midi;
   let bestDistance = Number.POSITIVE_INFINITY;
-  for (const interval of intervals) {
-    const direct = Math.abs(pitchClass - interval);
-    const distance = Math.min(direct, 12 - direct);
-    if (distance < bestDistance) {
+  for (let candidate = 48; candidate <= 84; candidate += 1) {
+    const pitchClass = ((candidate - tonic) % 12 + 12) % 12;
+    if (!intervals.includes(pitchClass)) continue;
+    const distance = Math.abs(candidate - midi);
+    if (distance < bestDistance || (distance === bestDistance && candidate < bestPitch)) {
       bestDistance = distance;
-      bestInterval = interval;
+      bestPitch = candidate;
     }
   }
-  const snapped = midi + (bestInterval - pitchClass);
-  return Math.max(48, Math.min(84, snapped));
+  return bestPitch;
 }
 
 /**
