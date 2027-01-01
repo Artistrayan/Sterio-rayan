@@ -101,3 +101,8 @@ with gr.Blocks(title="Rayan Persian STS — GPU diagnostics") as demo:
     probe.click(fn=run_gpu_probe, inputs=None, outputs=output)
 
 app = gr.mount_gradio_app(api, demo, path="/")
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(app, host="0.0.0.0", port=7860, log_level="info")
