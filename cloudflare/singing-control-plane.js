@@ -131,20 +131,37 @@ export async function handleSingingRequest(request, env, url) {
   const phonemizer = phonemizerConfig(env);
   const speechToSinging = speechToSingingConfig(env);
   if (path === "/api/v1/singing/capabilities" && request.method === "GET") {
+    let speechProviderStatus = null;
+    if (speechToSinging) {
+      try {
+        const statusResponse = await callGpu(speechToSinging, "/v1/speech-to-singing/capabilities", "GET", auth.uid);
+        if (statusResponse.ok) speechProviderStatus = await statusResponse.json();
+      } catch {}
+    }
+    const speechModelId = typeof speechProviderStatus?.model?.id === "string" ? speechProviderStatus.model.id : null;
+    const speechToSingingReady = speechProviderStatus?.inferenceReady === true &&
+      speechProviderStatus?.language?.code === "fa" &&
+      speechProviderStatus?.language?.status === "verified" &&
+      speechProviderStatus?.model?.status === "ready" && Boolean(speechModelId);
     return json({
       service: "rayan-singing",
       access: "private",
       providerConfigured: Boolean(config),
       phonemizerConfigured: Boolean(phonemizer),
       speechToSingingConfigured: Boolean(speechToSinging),
-      speechToSingingReady: false,
+      speechToSingingReady,
+      speechToSingingModel: speechModelId,
       inferenceReady: false,
       language: { code: "fa", status: "not_verified" },
       model: { id: null, status: "not_connected" },
       output: { format: "wav", stems: ["lead_vocal"], accompaniment: false },
-      message: config
-        ? "سرویس GPU تنظیم شده است؛ آمادگی مدل و پشتیبانی فارسی هنوز باید آزمایش شود."
-        : "سرویس GPU هنوز متصل نشده است."
+      message: speechToSingingReady
+        ? "موتور گفتار به آواز فارسی و مدل آن توسط سرویس اختصاصی تأیید شده‌اند."
+        : speechToSinging
+          ? "سرویس گفتار به آواز تنظیم شده، اما آمادگی مدل فارسی هنوز تأیید نشده است."
+          : config
+            ? "سرویس GPU تنظیم شده است؛ آمادگی مدل و پشتیبانی فارسی هنوز باید آزمایش شود."
+            : "سرویس GPU هنوز متصل نشده است."
     });
   }
   if (path === "/api/v1/singing/phonemize" && request.method === "POST") {
