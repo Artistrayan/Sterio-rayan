@@ -54,9 +54,23 @@ async function authorizedFetch(auth: SingingAuth, path: string, init: RequestIni
   const headers = new Headers(init.headers);
   headers.set("X-Rayan-Personal-Token", token);
   headers.set("Accept", headers.get("Accept") || "application/json");
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...init, headers, credentials: "omit", cache: "no-store",
-  });
+  const timeoutMs = init.method === "POST" ? 120_000 : path.endsWith("/audio") ? 60_000 : 30_000;
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  const signal = init.signal ? AbortSignal.any([init.signal, timeoutSignal]) : timeoutSignal;
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...init, headers, signal, credentials: "omit", cache: "no-store",
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "TimeoutError") {
+      throw new Error("زمان پاسخ سرویس تمام شد؛ اتصال را بررسی کن و دوباره تلاش کن.");
+    }
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw new Error("درخواست پردازش لغو شد.");
+    }
+    throw new Error("ارتباط امن با سرویس پردازش برقرار نشد؛ اتصال اینترنت را بررسی کن.");
+  }
   if (!response.ok) {
     let message = "درخواست پردازش آواز ناموفق بود.";
     try {
