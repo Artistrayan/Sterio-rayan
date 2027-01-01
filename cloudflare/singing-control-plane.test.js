@@ -117,3 +117,90 @@ test("rejects unsupported language before calling the phonemizer provider", asyn
   }, new URL(request.url));
   assert.equal(response.status, 400);
 });
+
+
+test("speech-to-singing is reported separately and never inherits RVC readiness", async () => {
+  const token = "speech-capability-token-value-at-least-32-chars";
+  const request = new Request("https://worker.example/api/v1/singing/capabilities", {
+    headers: { "X-Rayan-Personal-Token": token },
+  });
+  const response = await handleSingingRequest(request, {
+    SINGING_PERSONAL_ACCESS_TOKEN: token,
+    SPEECH_TO_SINGING_URL: "https://speech.example",
+    SPEECH_TO_SINGING_SERVICE_TOKEN: "speech-provider-secret-at-least-32-chars",
+  }, new URL(request.url));
+  const payload = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(payload.speechToSingingConfigured, true);
+  assert.equal(payload.speechToSingingReady, false);
+  assert.equal(payload.inferenceReady, false);
+});
+
+test("rejects spoken-audio jobs when the dedicated speech-to-singing provider is absent", async () => {
+  const token = "speech-provider-token-value-at-least-32-chars";
+  const form = new FormData();
+  form.set("audio", new Blob(["spoken audio"], { type: "audio/wav" }), "spoken.wav");
+  form.set("lyrics", "سلام");
+  form.set("consent", "true");
+  const request = new Request("https://worker.example/api/v1/speech-to-singing/jobs", {
+    method: "POST", headers: { "X-Rayan-Personal-Token": token }, body: form,
+  });
+  const response = await handleSingingRequest(request, {
+    SINGING_PERSONAL_ACCESS_TOKEN: token,
+  }, new URL(request.url));
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).code, "SPEECH_TO_SINGING_UNAVAILABLE");
+});
+
+test("forwards consented spoken Persian audio only to the dedicated provider", async () => {
+  const token = "speech-provider-token-value-at-least-32-chars";
+  const providerToken = "speech-provider-secret-value-at-least-32-chars";
+  const previousFetch = globalThis.fetch;
+  let captured;
+  globalThis.fetch = async (input, init = {}) => {
+    captured = { url: String(input), headers: new Headers(init.headers), body: init.body };
+    return new Response(JSON.stringify({ jobId: "speechjob_12345678", status: "queued" }), {
+      status: 202, headers: { "Content-Type": "application/json" },
+    });
+  };
+  try {
+    const form = new FormData();
+    form.set("audio", new Blob(["spoken audio"], { type: "audio/wav" }), "spoken.wav");
+    form.set("lyrics", "سلام رایان");
+    form.set("consent", "true");
+    const request = new Request("https://worker.example/api/v1/speech-to-singing/jobs", {
+      method: "POST", headers: { "X-Rayan-Personal-Token": token }, body: form,
+    });
+    const response = await handleSingingRequest(request, {
+      SINGING_PERSONAL_ACCESS_TOKEN: token,
+      SPEECH_TO_SINGING_URL: "https://speech.example",
+      SPEECH_TO_SINGING_SERVICE_TOKEN: providerToken,
+    }, new URL(request.url));
+    assert.equal(response.status, 202);
+    assert.equal(captured.url, "https://speech.example/v1/speech-to-singing/jobs");
+    assert.equal(captured.headers.get("Authorization"), `Bearer ${providerToken}`);
+    assert.equal(captured.headers.get("X-Rayan-Owner-Id"), "rayan-personal");
+    assert.equal(captured.body.get("lyrics"), "سلام رایان");
+    assert.equal(captured.body.get("consent"), "true");
+    assert.equal(captured.body.get("language"), "fa");
+    assert.equal(captured.body.get("audio").name, "spoken.wav");
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
+test("requires explicit consent before forwarding spoken audio", async () => {
+  const token = "speech-provider-token-value-at-least-32-chars";
+  const form = new FormData();
+  form.set("audio", new Blob(["spoken audio"], { type: "audio/wav" }), "spoken.wav");
+  form.set("lyrics", "سلام");
+  const request = new Request("https://worker.example/api/v1/speech-to-singing/jobs", {
+    method: "POST", headers: { "X-Rayan-Personal-Token": token }, body: form,
+  });
+  const response = await handleSingingRequest(request, {
+    SINGING_PERSONAL_ACCESS_TOKEN: token,
+    SPEECH_TO_SINGING_URL: "https://speech.example",
+    SPEECH_TO_SINGING_SERVICE_TOKEN: "speech-provider-secret-value-at-least-32-chars",
+  }, new URL(request.url));
+  assert.equal(response.status, 400);
+});
