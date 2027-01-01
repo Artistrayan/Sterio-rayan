@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "240490422465",
+    "project_id": "robotic-maker-99v0l",
+    "storage_bucket": "robotic-maker-99v0l.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:240490422465:android:c252ab3c77f0ee36363440",
+        "android_client_info": {
+          "package_name": "com.artistrayan.steriorayan"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "240490422465-0j2qgg7e3vsnte3ok65reidev46231cv.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.artistrayan.steriorayan",
+            "certificate_hash": "ad993f1d4bdfb67108498f030cb9f719384a6e55"
+          }
+        },
+        {
+          "client_id": "240490422465-r8g0eop0vb4g6mqfliisfni3e0nsvr8d.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBXlaeqCrYysuE5U6ZjWfUDXikC73AFQjg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "240490422465-r8g0eop0vb4g6mqfliisfni3e0nsvr8d.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
