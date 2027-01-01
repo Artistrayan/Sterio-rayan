@@ -1,0 +1,40 @@
+name: Rayan Stereo service smoke test
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/smoke-test-singing-api.mjs"
+      - ".github/workflows/singing-api-smoke-test.yml"
+      - "cloudflare/worker.js"
+      - "cloudflare/singing-control-plane.js"
+      - "hf-sts-space/app.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: singing-api-smoke-test
+  cancel-in-progress: true
+
+jobs:
+  smoke-test:
+    name: Verify deployed Worker and private STS service boundaries
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Test deployed endpoints without uploading user audio
+        env:
+          RAYAN_STEREO_WORKER_URL: https://rayan-stereo-ai.rayan-market.workers.dev
+          RAYAN_STS_SPACE_URL: https://artistrayan-stereo-rayan-persian-sts.hf.space
+          SINGING_PERSONAL_ACCESS_TOKEN: ${{ secrets.SINGING_PERSONAL_ACCESS_TOKEN }}
+        run: node scripts/smoke-test-singing-api.mjs
