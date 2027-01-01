@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Midi } from '@tonejs/midi';
 import { CheckCircle2, CloudUpload, FileAudio, FileMusic, Loader2, Music2, ShieldCheck, Trash2, Wand2 } from 'lucide-react';
-import { cancelSingingJob, createSingingJob, deleteVoiceEnrollment, downloadSingingVocal, enrollVoice, getSingingCapabilities, getSingingJob, getVoiceEnrollment, phonemizePersianLyrics, type PersianPhonemization, type SingingAuth, type SingingCapabilities, type SingingJob, type SingingNote } from '../lib/singingClient';
+import { cancelSingingJob, createSingingJob, createSpeechToSingingJob, cancelSpeechToSingingJob, downloadSpeechToSingingVocal, getSpeechToSingingJob, deleteVoiceEnrollment, downloadSingingVocal, enrollVoice, getSingingCapabilities, getSingingJob, getVoiceEnrollment, phonemizePersianLyrics, type PersianPhonemization, type SingingAuth, type SingingCapabilities, type SingingJob, type SingingNote, type SpeechToSingingJob } from '../lib/singingClient';
 import { loadTakeBlob } from '../audio/storage';
 import { normalizePersianText, splitPersianWords } from '../lib/persianText';
 import { parseSyllableSequence } from '../lib/syllableAlignment';
@@ -43,6 +43,12 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm, getAc
   const [jobBusy, setJobBusy] = useState(false);
   const [error, setError] = useState('');
   const [audioUrl, setAudioUrl] = useState('');
+  const [spokenSample, setSpokenSample] = useState<Blob | null>(null);
+  const [spokenSampleName, setSpokenSampleName] = useState('');
+  const [spokenConsent, setSpokenConsent] = useState(false);
+  const [speechJob, setSpeechJob] = useState<SpeechToSingingJob | null>(null);
+  const [speechBusy, setSpeechBusy] = useState(false);
+  const [speechAudioUrl, setSpeechAudioUrl] = useState('');
   const [loadingTake, setLoadingTake] = useState(false);
   const pollLock = useRef(false);
 
@@ -119,6 +125,31 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm, getAc
   }, [auth, job?.jobId, job?.status]);
 
   useEffect(() => () => { if (audioUrl) URL.revokeObjectURL(audioUrl); }, [audioUrl]);
+  useEffect(() => {
+    if (!speechJob?.jobId || terminal.has(speechJob.status)) return;
+    let active = true;
+    const timer = window.setInterval(async () => {
+      if (pollLock.current) return;
+      pollLock.current = true;
+      try {
+        const next = await getSpeechToSingingJob(auth, speechJob.jobId);
+        if (!active) return;
+        setSpeechJob(next);
+        if (next.status === 'succeeded') {
+          const wav = await downloadSpeechToSingingVocal(auth, next.jobId);
+          if (!active) return;
+          const url = URL.createObjectURL(wav);
+          setSpeechAudioUrl(old => { if (old) URL.revokeObjectURL(old); return url; });
+        } else if (next.status === 'failed') {
+          setError(next.error || next.message || 'تبدیل گفتار به آواز ناموفق بود.');
+        }
+      } catch (e) {
+        if (active) setError(e instanceof Error ? e.message : 'ارتباط با موتور گفتار به آواز قطع شد.');
+      } finally { pollLock.current = false; }
+    }, 3500);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [auth, speechJob?.jobId, speechJob?.status]);
+  useEffect(() => () => { if (speechAudioUrl) URL.revokeObjectURL(speechAudioUrl); }, [speechAudioUrl]);
 
   const setErrorSafe = (message: string) => setError(message);
   const handleMidi = async (file: File) => {
@@ -203,6 +234,28 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm, getAc
     finally { setEnrollmentBusy(false); }
   };
 
+  const handleCreateSpeech = async () => {
+    if (!spokenSample) return setError('ابتدا فایل صدای معمولی خودت را انتخاب کن.');
+    if (!spokenConsent) return setError('رضایت برای پردازش صدای گفتاری الزامی است.');
+    if (!lyrics.trim()) return setError('متن شعر را وارد کن تا مدل واژه‌ها را دقیق حفظ کند.');
+    if (!capabilities?.speechToSingingReady) return setError('موتور فارسی گفتار به آواز هنوز از سمت سرویس تأیید نشده است.');
+    setSpeechBusy(true); setError('');
+    try {
+      const created = await createSpeechToSingingJob(auth, spokenSample, normalizePersianText(lyrics), spokenConsent);
+      setSpeechJob(created);
+      setSpeechAudioUrl(old => { if (old) URL.revokeObjectURL(old); return ''; });
+    } catch (e) { setError(e instanceof Error ? e.message : 'ارسال گفتار برای تبدیل به آواز انجام نشد.'); }
+    finally { setSpeechBusy(false); }
+  };
+
+  const handleCancelSpeech = async () => {
+    if (!speechJob) return;
+    setSpeechBusy(true);
+    try { await cancelSpeechToSingingJob(auth, speechJob.jobId); setSpeechJob({ ...speechJob, status: 'cancelled' }); }
+    catch (e) { setError(e instanceof Error ? e.message : 'لغو تبدیل گفتار به آواز ناموفق بود.'); }
+    finally { setSpeechBusy(false); }
+  };
+
   const handleCreate = async () => {
     if (!enrollment || enrollment.status !== 'ready') return setError('ابتدا ثبت و آماده‌شدن پروفایل صدا را کامل کن.');
     if (!lyrics.trim()) return setError('متن شعر خالی است.');
@@ -251,6 +304,27 @@ export function SingingLabView({ activeTakeId, lyrics: initialLyrics, bpm, getAc
     </section>
 
     <PersianPairCapture getAccessToken={getAccessToken} canManagePrivateDataset={canManagePrivateDataset} />
+
+    <section className={panel}>
+      <div className="flex items-center gap-2"><Wand2 className="text-[#E8A33D]" size={19}/><h2 className="font-semibold">تبدیل صدای معمولی به آواز فارسی (بدون MIDI)</h2></div>
+      <p className="text-xs leading-6 text-[#A4AAB6]">شعر را با صدای عادی و بدون آواز خواندن ضبط کن. مدل باید خودش ملودی، ریتم و کشش هجاها را بسازد؛ نیازی به فایل MIDI یا تطبیق دستی نت‌ها نیست.</p>
+      <label className="block space-y-1.5 text-xs text-[#A4AAB6]"><span>فایل ضبط‌شدهٔ گفتار فارسی</span><input type="file" accept="audio/wav,audio/x-wav,audio/mpeg,audio/mp4,audio/webm,audio/ogg,.wav,.mp3,.m4a,.webm,.ogg" onChange={e=>{const file=e.target.files?.[0];if(file){try{if(file.size>20*1024*1024)throw new Error('حجم فایل گفتار نباید بیشتر از ۲۰ مگابایت باشد.');const normalized=normalizeAudioUpload(file,['audio/wav','audio/mpeg','audio/mp4','audio/webm','audio/ogg']);setSpokenSample(normalized);setSpokenSampleName(file.name);setSpeechJob(null);setSpeechAudioUrl(old=>{if(old)URL.revokeObjectURL(old);return '';});setError('');}catch(error){setError(error instanceof Error?error.message:'قالب فایل گفتار پشتیبانی نمی‌شود.');e.currentTarget.value='';}}}} className="block w-full text-xs text-[#A4AAB6] file:ml-3 file:rounded-lg file:border-0 file:bg-[#292D36] file:px-3 file:py-2 file:text-[#F2F3F5]"/></label>
+      {spokenSampleName && <p className="text-xs text-[#D8DCE4]">فایل انتخاب‌شده: {spokenSampleName}</p>}
+      <label className="flex items-start gap-2 text-xs leading-6 text-[#D8DCE4]"><input type="checkbox" checked={spokenConsent} onChange={e=>setSpokenConsent(e.target.checked)} className="mt-1 accent-[#E8A33D]"/><span>این صدا متعلق به من است یا اجازهٔ صاحب صدا را دارم و با ارسال آن به سرویس ابری برای تبدیل گفتار به آواز موافقم.</span></label>
+      <div className="rounded-lg border border-white/10 bg-[#0E0F12] p-3 text-xs leading-6">
+        <span className="font-semibold text-[#D8DCE4]">وضعیت موتور: </span>
+        <span className={capabilities?.speechToSingingReady?'text-[#34B87E]':'text-[#E8A33D]'}>{capabilitiesBusy?'در حال بررسی…':capabilities?.speechToSingingReady?'مدل فارسی تأیید شده':'مدل گفتار به آواز فارسی هنوز آماده/تأیید نشده'}</span>
+        {capabilities?.speechToSingingModel && <p className="text-[#A4AAB6]" dir="ltr">{capabilities.speechToSingingModel}</p>}
+      </div>
+      <button type="button" onClick={handleCreateSpeech} disabled={speechBusy||!spokenSample||!spokenConsent||!lyrics.trim()||!capabilities?.speechToSingingReady} className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#E8A33D] px-4 py-3 text-sm font-semibold text-[#0E0F12] disabled:opacity-40">{speechBusy?<Loader2 className="animate-spin" size={17}/>:<Wand2 size={17}/>}تبدیل گفتار من به آواز</button>
+      {speechJob && <div className="space-y-3 rounded-lg border border-white/10 bg-[#0E0F12] p-3">
+        <div className="flex items-center justify-between gap-2 text-xs"><span>وضعیت: {speechJob.status}</span><span>{speechJob.progress!==undefined?Math.round(speechJob.progress)+'%':''}</span></div>
+        {speechJob.message && <p className="text-xs text-[#A4AAB6]">{speechJob.message}</p>}
+        {speechJob.progress!==undefined && <div className="h-2 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-[#E8A33D]" style={{width:Math.max(0,Math.min(100,speechJob.progress))+'%'}}/></div>}
+        {speechAudioUrl && <div className="space-y-2"><audio controls src={speechAudioUrl} className="w-full"/><a href={speechAudioUrl} download="rayan-persian-speech-to-singing.wav" className="block rounded-lg border border-[#34B87E]/40 px-4 py-3 text-center text-sm text-[#34B87E]">دریافت آواز فارسی WAV</a></div>}
+        {!terminal.has(speechJob.status) && <button type="button" onClick={handleCancelSpeech} disabled={speechBusy} className="w-full rounded-lg border border-white/10 px-4 py-2 text-xs text-[#F4A6A6]">لغو پردازش</button>}
+      </div>}
+    </section>
 
     <section className={panel}>
       <div className="flex items-center gap-2"><FileAudio className="text-[#E8A33D]" size={19}/><h2 className="font-semibold">۱. نمونه صدای صاحب پروفایل</h2></div>
