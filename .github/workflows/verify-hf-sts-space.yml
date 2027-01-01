@@ -1,0 +1,72 @@
+name: Verify private Persian STS Space access
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/verify-hf-sts-space.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rayan-hf-sts-space-verification
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      HF_STS_SPACE: Artistrayan/stereo-rayan-persian-sts
+      GH_RUN_ID: ${{ github.run_id }}
+    steps:
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Hugging Face Hub client
+        run: python -m pip install --disable-pip-version-check "huggingface_hub>=0.34,<2"
+      - name: Verify token, private Space access, write permission and runtime
+        run: |
+          python - <<'PY'
+          import os
+          import re
+          from huggingface_hub import HfApi
+
+          token = os.environ.get("HF_TOKEN", "").strip()
+          repo_id = os.environ["HF_STS_SPACE"]
+          run_id = re.sub(r"[^A-Za-z0-9]", "", os.environ["GH_RUN_ID"])
+          if len(token) < 32:
+              raise SystemExit("HF_TOKEN repository secret is missing or malformed.")
+
+          api = HfApi(token=token)
+          identity = api.whoami()
+          info = api.repo_info(repo_id=repo_id, repo_type="space")
+          if getattr(info, "private", None) is not True:
+              raise SystemExit("The STS Space is not private; voice-processing Space must remain private.")
+
+          probe_key = "RAYAN_STS_WRITE_PROBE_" + run_id[-12:]
+          probe_created = False
+          try:
+              api.add_space_variable(
+                  repo_id=repo_id,
+                  key=probe_key,
+                  value="temporary-permission-check",
+                  description="Temporary GitHub Actions write-permission probe; removed immediately.",
+              )
+              probe_created = True
+          finally:
+              if probe_created:
+                  api.delete_space_variable(repo_id=repo_id, key=probe_key)
+
+          runtime = api.get_space_runtime(repo_id=repo_id)
+          print("Hugging Face authentication: valid")
+          print("Authenticated account:", identity.get("name") or identity.get("fullname") or "verified")
+          print("Private STS Space:", repo_id)
+          print("Space write permission: verified (temporary probe removed)")
+          print("Runtime:", runtime)
+          print("No model files, audio, hardware upgrades, or paid resources were changed.")
+          PY
