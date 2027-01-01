@@ -93,12 +93,18 @@ jobs:
                   models_request = urllib.request.Request(base + "/v1/rvc/models", headers=headers)
                   with urllib.request.urlopen(models_request, timeout=20) as response:
                       models = json.load(response)
-                  if health.get("status") != "ok" or not health.get("catalogReady") or not isinstance(models.get("models"), list):
+                  catalog = models.get("models")
+                  if health.get("status") != "ok" or not health.get("catalogReady") or not isinstance(catalog, list):
                       raise RuntimeError("Space health or authenticated model catalog is not ready")
-                  print(f"Private Space authenticated API verified; trained model count: {len(models['models'])}.")
+                  target = next((item for item in catalog if item.get("id") == "RayanPersianSinging" and item.get("status") == "ready" and item.get("task") == "voice_conversion"), None)
+                  if target is None:
+                      raise RuntimeError("Completed RayanPersianSinging inference model is missing from the live Space catalog")
+                  if health.get("modelCount") != len(catalog):
+                      raise RuntimeError("Space health model count does not match the authenticated catalog")
+                  print("Private Space authenticated API verified; RayanPersianSinging is ready for conversion.")
                   break
               except Exception as error:
-                  last_error = type(error).__name__
+                  last_error = type(error).__name__ + ": " + str(error)[:160]
                   if attempt == 29:
                       raise SystemExit(f"Private RVC Space did not become ready: {last_error}")
                   time.sleep(10)
