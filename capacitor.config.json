@@ -12,6 +12,12 @@
       "httpTimeout": 60000,
       "publicKey": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA3ZamwjeM4muLvuwID0fw\nrD65pvZhKebVC6wN5Abnx6a0GEVKSkSTRMz4cZeFwjPUNReJs92bz2Za/PSGIWDC\nkMCE4Kx5CtnETW1sugF93Hnz5QlWQpajxASzsBO6QePvTRaiBbKZHe7si7QZ1acl\n+sRlW67sp4Dqib+kdNq0Q+a1+SqymwqOn7DAjyzsLggJv4EUrO4OlIxX2Cb54v59\nkrDv+DAZiF0kblBaM7YcygeXC/3rAiimtbVvFY4FYguGzib2iuPVGKkwaO736++N\nWxB2FOD37FZU3/eQNrQct2l5LZIFv1maTllzBey+8UnbYGAzTQ/ZBsKsskpfeE3d\ntwIDAQAB\n-----END PUBLIC KEY-----",
       "readyTimeout": 15000
+    },
+    "FirebaseAuthentication": {
+      "skipNativeAuth": false,
+      "providers": [
+        "google.com"
+      ]
     }
   }
 }
