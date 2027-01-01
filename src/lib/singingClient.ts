@@ -128,3 +128,51 @@ export interface SingingCapabilities {
 export async function getSingingCapabilities(auth: SingingAuth): Promise<SingingCapabilities> {
   return (await authorizedFetch(auth, "/api/v1/singing/capabilities")).json() as Promise<SingingCapabilities>;
 }
+
+export interface SpeechToSingingJob {
+  jobId: string;
+  status: "queued" | "preprocessing" | "synthesizing" | "postprocessing" | "succeeded" | "failed" | "cancelled" | "expired";
+  progress?: number;
+  message?: string;
+  error?: string;
+}
+
+/** Submit ordinary spoken Persian audio. The remote model must infer singing melody and timing. */
+export async function createSpeechToSingingJob(
+  auth: SingingAuth,
+  audio: Blob,
+  lyrics: string,
+  consent: boolean,
+): Promise<SpeechToSingingJob> {
+  if (consent !== true) throw new Error("رضایت صریح برای پردازش صدای گفتاری لازم است.");
+  if (!audio.size || audio.size > 20 * 1024 * 1024) throw new Error("حجم فایل گفتار باید حداکثر ۲۰ مگابایت باشد.");
+  if (!lyrics.trim() || lyrics.trim().length > 6000) throw new Error("متن شعر باید بین ۱ تا ۶۰۰۰ نویسه باشد.");
+  const allowed = ["audio/wav", "audio/x-wav", "audio/mpeg", "audio/mp4", "audio/webm", "audio/ogg"];
+  if (audio.type && !allowed.includes(audio.type)) throw new Error("قالب فایل گفتار پشتیبانی نمی‌شود.");
+  const form = new FormData();
+  const ext = audio.type.includes("wav") ? "wav" : audio.type.includes("mpeg") ? "mp3" : audio.type.includes("mp4") ? "m4a" : audio.type.includes("ogg") ? "ogg" : "webm";
+  form.set("audio", audio, `rayan-spoken-poem.${ext}`);
+  form.set("lyrics", lyrics.trim());
+  form.set("language", "fa");
+  form.set("consent", "true");
+  const response = await authorizedFetch(auth, "/api/v1/speech-to-singing/jobs", { method: "POST", body: form });
+  return response.json() as Promise<SpeechToSingingJob>;
+}
+
+export async function getSpeechToSingingJob(auth: SingingAuth, jobId: string): Promise<SpeechToSingingJob> {
+  return (await authorizedFetch(auth, `/api/v1/speech-to-singing/jobs/${encodeURIComponent(jobId)}`)).json() as Promise<SpeechToSingingJob>;
+}
+export async function cancelSpeechToSingingJob(auth: SingingAuth, jobId: string): Promise<void> {
+  await authorizedFetch(auth, `/api/v1/speech-to-singing/jobs/${encodeURIComponent(jobId)}`, { method: "DELETE" });
+}
+export async function downloadSpeechToSingingVocal(auth: SingingAuth, jobId: string): Promise<Blob> {
+  const response = await authorizedFetch(auth, `/api/v1/speech-to-singing/jobs/${encodeURIComponent(jobId)}/audio`, {
+    headers: { Accept: "audio/wav" },
+  });
+  const blob = await response.blob();
+  if (!blob.size || !["audio/wav", "audio/x-wav", "application/octet-stream"].includes(blob.type)) {
+    throw new Error("فایل خروجی WAV معتبر نیست.");
+  }
+  return blob;
+}
+
