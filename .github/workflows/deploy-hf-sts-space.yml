@@ -1,0 +1,128 @@
+name: Deploy and verify private Persian STS GPU diagnostics
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "hf-sts-space/**"
+      - ".github/workflows/deploy-hf-sts-space.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rayan-private-persian-sts-space
+  cancel-in-progress: false
+
+jobs:
+  deploy-and-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      HF_STS_SPACE: Artistrayan/stereo-rayan-persian-sts
+      HF_STS_SPACE_URL: https://artistrayan-stereo-rayan-persian-sts.hf.space
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Hugging Face Hub client
+        run: python -m pip install --disable-pip-version-check "huggingface_hub>=0.34,<2"
+      - name: Validate deployment source
+        run: |
+          python -m py_compile hf-sts-space/app.py
+          test -s hf-sts-space/README.md
+          test -s hf-sts-space/requirements.txt
+      - name: Deploy private diagnostic provider
+        run: |
+          python - <<'PY'
+          import os
+          from huggingface_hub import HfApi
+
+          token = os.environ.get("HF_TOKEN", "").strip()
+          repo_id = os.environ["HF_STS_SPACE"]
+          if len(token) < 32:
+              raise SystemExit("HF_TOKEN repository secret is missing or malformed.")
+
+          api = HfApi(token=token)
+          info = api.repo_info(repo_id=repo_id, repo_type="space")
+          if getattr(info, "private", None) is not True:
+              raise SystemExit("Refusing to deploy voice-processing code to a public Space.")
+
+          api.add_space_secret(
+              repo_id=repo_id,
+              key="HF_TOKEN",
+              value=token,
+              description="Private API bearer authentication for the Rayan STS Space.",
+          )
+          api.upload_folder(
+              folder_path="hf-sts-space",
+              repo_id=repo_id,
+              repo_type="space",
+              commit_message="Deploy private ZeroGPU diagnostics for Persian STS",
+          )
+          print("Private diagnostic service source deployed.")
+          PY
+      - name: Wait for Space and verify real ZeroGPU allocation
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import time
+          import urllib.error
+          import urllib.request
+          from huggingface_hub import HfApi
+
+          token = os.environ["HF_TOKEN"].strip()
+          repo_id = os.environ["HF_STS_SPACE"]
+          base = os.environ["HF_STS_SPACE_URL"].rstrip("/")
+          api = HfApi(token=token)
+
+          health = None
+          last_error = "Space is starting"
+          for attempt in range(60):
+              try:
+                  request = urllib.request.Request(base + "/health")
+                  with urllib.request.urlopen(request, timeout=15) as response:
+                      health = json.load(response)
+                  if health.get("status") == "ok" and health.get("service") == "rayan-persian-sts":
+                      break
+                  last_error = "Unexpected health payload"
+              except Exception as error:
+                  last_error = type(error).__name__ + ": " + str(error)[:160]
+              time.sleep(10)
+          else:
+              raise SystemExit("Private STS Space did not become healthy: " + last_error)
+
+          runtime = api.get_space_runtime(repo_id=repo_id)
+          requested = getattr(runtime, "requested_hardware", None)
+          if requested != "zero-a10g":
+              raise SystemExit("Expected requested ZeroGPU hardware zero-a10g; got " + str(requested))
+
+          headers = {"Authorization": "Bearer " + token, "Accept": "application/json"}
+          request = urllib.request.Request(base + "/v1/diagnostics/gpu", headers=headers)
+          with urllib.request.urlopen(request, timeout=180) as response:
+              result = json.load(response)
+          gpu = result.get("gpu", {})
+          if gpu.get("available") is not True or gpu.get("cuda") is not True or not gpu.get("deviceName"):
+              raise SystemExit("ZeroGPU allocation completed without a usable CUDA device: " + json.dumps(gpu))
+
+          capability_request = urllib.request.Request(
+              base + "/v1/speech-to-singing/capabilities", headers=headers
+          )
+          with urllib.request.urlopen(capability_request, timeout=30) as response:
+              capability = json.load(response)
+          if capability.get("inferenceReady") is not False:
+              raise SystemExit("Diagnostic-only deployment must not claim model readiness.")
+
+          print("Private Space health: verified")
+          print("Requested hardware:", requested)
+          print("Actual CUDA device:", gpu["deviceName"])
+          print("CUDA memory bytes:", gpu.get("memoryBytes"))
+          print("Persian STS model readiness: correctly remains false (model not deployed).")
+          print("No paid hardware or billing changes were made.")
+          PY
