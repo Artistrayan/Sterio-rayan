@@ -121,6 +121,7 @@ export interface SingingCapabilities {
   phonemizerConfigured: boolean;
   speechToSingingConfigured?: boolean;
   speechToSingingReady?: boolean;
+  speechToSingingModel?: string | null;
   inferenceReady: boolean;
   language: { code: "fa"; status: "not_verified" | "verified" };
   model: { id: string | null; status: "not_connected" | "ready" };
