@@ -198,7 +198,7 @@ export async function handleSingingRequest(request, env, url) {
     safeForm.set("consent", "true");
     return callGpu(speechToSinging, "/v1/speech-to-singing/jobs", "POST", auth.uid, safeForm);
   }
-  const speechJobMatch = path.match(/^\\/api\\/v1\\/speech-to-singing\\/jobs\\/([^/]+)(?:\\/(audio))?$/);
+  const speechJobMatch = path.match(/^\/api\/v1\/speech-to-singing\/jobs\/([^/]+)(?:\/(audio))?$/);
   if (speechJobMatch && safeId(speechJobMatch[1])) {
     if (!speechToSinging) return json({ error: "موتور تبدیل گفتار به آواز متصل نیست.", code: "SPEECH_TO_SINGING_UNAVAILABLE" }, 503);
     if (speechJobMatch[2] === "audio" && request.method === "GET") {
