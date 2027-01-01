@@ -1,8 +1,13 @@
+import { Capacitor } from "@capacitor/core";
+import { FirebaseAuthentication } from "@capacitor-firebase/authentication";
 import { getApp, getApps, initializeApp } from "firebase/app";
 import {
   GoogleAuthProvider,
   getAuth,
+  initializeAuth,
+  indexedDBLocalPersistence,
   onAuthStateChanged,
+  signInWithCredential,
   signInWithPopup,
   signInWithRedirect,
   signOut,
@@ -10,10 +15,11 @@ import {
 } from "firebase/auth";
 
 let authInstance: ReturnType<typeof getAuth> | null = null;
+
 export function getFirebaseAuth() {
   if (authInstance) return authInstance;
-  // Firebase Web configuration is public client metadata. Keep a production fallback
-  // so Android/OTA bundles remain correctly configured even when build-time env is absent.
+  // Firebase Web configuration is public client metadata. Keep the production fallback
+  // so Android/OTA bundles remain correctly configured when build-time env is absent.
   const firebaseConfig = {
     apiKey: import.meta.env.VITE_FIREBASE_API_KEY?.trim() || "AIzaSyCuSozddfwuJZFigxWEdF6qnovXL0rTFys",
     authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN?.trim() || "robotic-maker-99v0l.firebaseapp.com",
@@ -23,14 +29,19 @@ export function getFirebaseAuth() {
   if (!firebaseConfig.apiKey || !firebaseConfig.projectId || !firebaseConfig.appId) {
     throw new Error("تنظیمات Firebase Authentication برای این نسخه ثبت نشده است.");
   }
-  const existingApps = getApps();
-  const app = existingApps.length
-    ? getApp()
-    : initializeApp(firebaseConfig);
-  authInstance = getAuth(app);
+  const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+  // IndexedDB persistence is explicitly selected in Capacitor WebViews so the
+  // JavaScript Firebase session survives process restarts.
+  authInstance = Capacitor.isNativePlatform()
+    ? initializeAuth(app, { persistence: indexedDBLocalPersistence })
+    : getAuth(app);
   return authInstance;
 }
-export function observeFirebaseUser(callback: (user: User | null) => void, onError?: (error: Error) => void) {
+
+export function observeFirebaseUser(
+  callback: (user: User | null) => void,
+  onError?: (error: Error) => void,
+) {
   try {
     return onAuthStateChanged(getFirebaseAuth(), callback, (error) => onError?.(error));
   } catch (error) {
@@ -38,17 +49,41 @@ export function observeFirebaseUser(callback: (user: User | null) => void, onErr
     return () => {};
   }
 }
+
 export async function signInWithGoogle(): Promise<void> {
   const auth = getFirebaseAuth();
+
+  if (Capacitor.isNativePlatform()) {
+    // Android uses Google's native Credential Manager through Firebase Auth.
+    // Exchange the native Firebase ID token into the existing JS Auth instance,
+    // which keeps onAuthStateChanged and getFirebaseIdToken working unchanged.
+    const nativeResult = await FirebaseAuthentication.signInWithGoogle();
+    const idToken = nativeResult.credential?.idToken;
+    if (!idToken) {
+      throw new Error("ورود بومی گوگل انجام شد اما توکن Firebase دریافت نشد.");
+    }
+    const credential = GoogleAuthProvider.credential(idToken);
+    await signInWithCredential(auth, credential);
+    return;
+  }
+
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: "select_account" });
-  const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-  if (isMobile) await signInWithRedirect(auth, provider);
-  else await signInWithPopup(auth, provider);
+  const isMobileBrowser = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  if (isMobileBrowser) {
+    await signInWithRedirect(auth, provider);
+  } else {
+    await signInWithPopup(auth, provider);
+  }
 }
+
 export async function signOutFirebase(): Promise<void> {
+  if (Capacitor.isNativePlatform()) {
+    await FirebaseAuthentication.signOut();
+  }
   await signOut(getFirebaseAuth());
 }
+
 export async function getFirebaseIdToken(): Promise<string> {
   const user = getFirebaseAuth().currentUser;
   if (!user) throw new Error("ابتدا با حساب گوگل وارد شو.");
