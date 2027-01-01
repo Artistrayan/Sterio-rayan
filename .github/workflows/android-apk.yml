@@ -94,6 +94,27 @@ jobs:
         run: |
           set -euo pipefail
           test -s native/google-services.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          config = json.loads(Path("native/google-services.json").read_text())
+          if config.get("project_info", {}).get("project_id") != "robotic-maker-99v0l":
+              raise SystemExit("Firebase project ID mismatch")
+          clients = config.get("client", [])
+          if not any(
+              item.get("client_info", {}).get("android_client_info", {}).get("package_name")
+              == "com.artistrayan.steriorayan"
+              for item in clients
+          ):
+              raise SystemExit("Firebase Android package name mismatch")
+          if not any(
+              oauth.get("client_type") == 1
+              and oauth.get("android_info", {}).get("certificate_hash")
+              == "ad993f1d4bdfb67108498f030cb9f719384a6e55"
+              for item in clients for oauth in item.get("oauth_client", [])
+          ):
+              raise SystemExit("Firebase Android OAuth signing fingerprint mismatch")
+          PY
           install -D -m 0644 native/google-services.json android/app/google-services.json
           python3 - <<'PY'
           from pathlib import Path
@@ -112,7 +133,7 @@ jobs:
                   raise SystemExit("Could not find root Gradle buildscript dependencies")
               root_text = root_text.replace(
                   marker,
-                  marker + "\\n        classpath 'com.google.gms:google-services:4.4.2'",
+                  marker + "\n        classpath 'com.google.gms:google-services:4.4.2'",
                   1,
               )
               root.write_text(root_text)
@@ -124,7 +145,7 @@ jobs:
                   raise SystemExit("Could not find Android application plugin declaration")
               app_text = app_text.replace(
                   marker,
-                  marker + "\\napply plugin: 'com.google.gms.google-services'",
+                  marker + "\napply plugin: 'com.google.gms.google-services'",
                   1,
               )
               app.write_text(app_text)
@@ -136,7 +157,7 @@ jobs:
                   raise SystemExit("Could not find ext block in variables.gradle")
               variables_text = variables_text.replace(
                   marker,
-                  marker + "\\n    rgcfaIncludeGoogle = true",
+                  marker + "\n    rgcfaIncludeGoogle = true",
                   1,
               )
               variables.write_text(variables_text)
