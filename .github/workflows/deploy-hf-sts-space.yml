@@ -86,7 +86,7 @@ jobs:
           last_error = "Space is starting"
           for attempt in range(60):
               try:
-                  request = urllib.request.Request(base + "/health")
+                  request = urllib.request.Request(base + "/health", headers={"Authorization": "Bearer " + token, "Accept": "application/json"})
                   with urllib.request.urlopen(request, timeout=15) as response:
                       health = json.load(response)
                   if health.get("status") == "ok" and health.get("service") == "rayan-persian-sts":
