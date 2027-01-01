@@ -204,3 +204,53 @@ test("requires explicit consent before forwarding spoken audio", async () => {
   }, new URL(request.url));
   assert.equal(response.status, 400);
 });
+
+
+test("marks spoken Persian synthesis ready only when the dedicated provider verifies its model and language", async () => {
+  const token = "speech-ready-token-value-at-least-32-characters";
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    inferenceReady: true,
+    language: { code: "fa", status: "verified" },
+    model: { id: "rayan-fa-speech-singer-v1", status: "ready" },
+  }), { status: 200, headers: { "Content-Type": "application/json" } });
+  try {
+    const request = new Request("https://worker.example/api/v1/singing/capabilities", {
+      headers: { "X-Rayan-Personal-Token": token },
+    });
+    const response = await handleSingingRequest(request, {
+      SINGING_PERSONAL_ACCESS_TOKEN: token,
+      SPEECH_TO_SINGING_URL: "https://speech.example",
+      SPEECH_TO_SINGING_SERVICE_TOKEN: "speech-provider-secret-at-least-32-chars",
+    }, new URL(request.url));
+    const payload = await response.json();
+    assert.equal(payload.speechToSingingReady, true);
+    assert.equal(payload.speechToSingingModel, "rayan-fa-speech-singer-v1");
+    assert.equal(payload.inferenceReady, false);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
+test("does not mark spoken Persian synthesis ready from a non-Persian provider report", async () => {
+  const token = "speech-ready-token-value-at-least-32-characters";
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    inferenceReady: true,
+    language: { code: "en", status: "verified" },
+    model: { id: "english-singer", status: "ready" },
+  }), { status: 200, headers: { "Content-Type": "application/json" } });
+  try {
+    const request = new Request("https://worker.example/api/v1/singing/capabilities", {
+      headers: { "X-Rayan-Personal-Token": token },
+    });
+    const response = await handleSingingRequest(request, {
+      SINGING_PERSONAL_ACCESS_TOKEN: token,
+      SPEECH_TO_SINGING_URL: "https://speech.example",
+      SPEECH_TO_SINGING_SERVICE_TOKEN: "speech-provider-secret-at-least-32-chars",
+    }, new URL(request.url));
+    assert.equal((await response.json()).speechToSingingReady, false);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
