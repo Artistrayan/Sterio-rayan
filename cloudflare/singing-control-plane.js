@@ -123,7 +123,7 @@ async function callGpuAudio(config, path, ownerId) {
 }
 export async function handleSingingRequest(request, env, url) {
   const path = url.pathname;
-  if (!path.startsWith("/api/v1/voice/") && !path.startsWith("/api/v1/singing/")) return null;
+  if (!path.startsWith("/api/v1/voice/") && !path.startsWith("/api/v1/singing/") && !path.startsWith("/api/v1/speech-to-singing/")) return null;
   if (request.method === "OPTIONS") return new Response(null, { status: 204 });
   const auth = await authenticate(request, env);
   if (auth.error) return auth.error;
