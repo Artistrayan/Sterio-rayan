@@ -39,6 +39,16 @@ function phonemizerConfig(env) {
     return { base: url.toString().replace(/\/$/, ""), secret };
   } catch { return null; }
 }
+function speechToSingingConfig(env) {
+  const base = env.SPEECH_TO_SINGING_URL?.trim();
+  const secret = env.SPEECH_TO_SINGING_SERVICE_TOKEN?.trim();
+  if (!base || !secret) return null;
+  try {
+    const url = new URL(base);
+    if (url.protocol !== "https:") return null;
+    return { base: url.toString().replace(/\/$/, ""), secret };
+  } catch { return null; }
+}
 async function callGpu(config, path, method, ownerId, body, contentType) {
   const headers = new Headers({
     Authorization: `Bearer ${config.secret}`,
@@ -119,12 +129,15 @@ export async function handleSingingRequest(request, env, url) {
   if (auth.error) return auth.error;
   const config = providerConfig(env);
   const phonemizer = phonemizerConfig(env);
+  const speechToSinging = speechToSingingConfig(env);
   if (path === "/api/v1/singing/capabilities" && request.method === "GET") {
     return json({
       service: "rayan-singing",
       access: "private",
       providerConfigured: Boolean(config),
       phonemizerConfigured: Boolean(phonemizer),
+      speechToSingingConfigured: Boolean(speechToSinging),
+      speechToSingingReady: false,
       inferenceReady: false,
       language: { code: "fa", status: "not_verified" },
       model: { id: null, status: "not_connected" },
@@ -144,6 +157,39 @@ export async function handleSingingRequest(request, env, url) {
     if (!text || text.length > 6000) return json({ error: "متن فارسی باید بین ۱ تا ۶۰۰۰ نویسه باشد." }, 400);
     if (body.language !== "fa") return json({ error: "این سرویس فقط برای زبان فارسی پیکربندی شده است." }, 400);
     return callGpu(phonemizer, "/v1/phonemize", "POST", auth.uid, JSON.stringify({ language: "fa", text }), "application/json");
+  }
+
+
+  // Spoken Persian audio -> sung Persian vocal. This is a separate provider from RVC
+  // and from the MIDI-conditioned singing endpoint; never fall back to synthetic audio.
+  if (path === "/api/v1/speech-to-singing/jobs" && request.method === "POST") {
+    if (!speechToSinging) return json({ error: "موتور تبدیل گفتار فارسی به آواز هنوز متصل نشده است.", code: "SPEECH_TO_SINGING_UNAVAILABLE" }, 503);
+    const length = request.headers.get("Content-Length");
+    if (length && !isValidAudioContentLength(length, 22 * 1024 * 1024)) return json({ error: "حجم درخواست صوتی از سقف ۲۲ مگابایت بیشتر است یا معتبر نیست." }, 413);
+    let form;
+    try { form = await request.formData(); } catch { return json({ error: "فرم صوتی معتبر نیست." }, 400); }
+    const audio = form.get("audio");
+    const lyrics = typeof form.get("lyrics") === "string" ? String(form.get("lyrics")).trim() : "";
+    if (!(audio instanceof File) || !audio.size || audio.size > 20 * 1024 * 1024) return json({ error: "فایل گفتار معتبر با حداکثر حجم ۲۰ مگابایت انتخاب کن." }, 400);
+    if (!["audio/wav", "audio/x-wav", "audio/mpeg", "audio/mp4", "audio/webm", "audio/ogg"].includes(audio.type)) return json({ error: "قالب فایل گفتار پشتیبانی نمی‌شود." }, 415);
+    if (!lyrics || lyrics.length > 6000) return json({ error: "متن شعر باید بین ۱ تا ۶۰۰۰ نویسه باشد." }, 400);
+    if (form.get("consent") !== "true") return json({ error: "رضایت صریح برای پردازش صدای گفتاری الزامی است." }, 400);
+    const safeForm = new FormData();
+    safeForm.set("audio", audio, audio.name || "spoken-persian.wav");
+    safeForm.set("lyrics", lyrics);
+    safeForm.set("language", "fa");
+    safeForm.set("consent", "true");
+    return callGpu(speechToSinging, "/v1/speech-to-singing/jobs", "POST", auth.uid, safeForm);
+  }
+  const speechJobMatch = path.match(/^\\/api\\/v1\\/speech-to-singing\\/jobs\\/([^/]+)(?:\\/(audio))?$/);
+  if (speechJobMatch && safeId(speechJobMatch[1])) {
+    if (!speechToSinging) return json({ error: "موتور تبدیل گفتار به آواز متصل نیست.", code: "SPEECH_TO_SINGING_UNAVAILABLE" }, 503);
+    if (speechJobMatch[2] === "audio" && request.method === "GET") {
+      return callGpuAudio(speechToSinging, `/v1/speech-to-singing/jobs/${encodeURIComponent(speechJobMatch[1])}/audio`, auth.uid);
+    }
+    if (!speechJobMatch[2] && ["GET", "DELETE"].includes(request.method)) {
+      return callGpu(speechToSinging, `/v1/speech-to-singing/jobs/${encodeURIComponent(speechJobMatch[1])}`, request.method, auth.uid);
+    }
   }
 
   if (!config) return json({ error: "موتور پردازش ابری هنوز به Worker متصل نشده است.", code: "SINGING_ENGINE_UNAVAILABLE" }, 503);
