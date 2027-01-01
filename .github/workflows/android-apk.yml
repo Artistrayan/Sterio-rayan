@@ -360,7 +360,30 @@ jobs:
           "$APKSIGNER" verify --verbose "$APK_PATH"
           CERT_INFO="$("$APKSIGNER" verify --print-certs "$APK_PATH")"
           printf '%s\\n' "$CERT_INFO"
-          printf '%s\\n' "$CERT_INFO" | grep -Fqi 'Signer #1 certificate SHA-1 digest: ad993f1d4bdfb67108498f030cb9f719384a6e55' || {
+          printf '%s\\n' "$CERT_INFO" | grep -Eiq '^(Signer #1|V[0-9]+ Signer): certificate SHA-1 digest: ad993f1d4bdfb67108498f030cb9f719384a6e55
+            echo "::error::APK signing certificate does not match the Firebase Android OAuth certificate."
+            exit 1
+          }
+
+          APKANALYZER="$(find "$ANDROID_SDK_ROOT/cmdline-tools" -type f -name apkanalyzer | sort | tail -n 1)"
+          test -x "$APKANALYZER"
+          APP_ID="$("$APKANALYZER" manifest application-id "$APK_PATH")"
+          VERSION_CODE="$("$APKANALYZER" manifest version-code "$APK_PATH")"
+          test "$APP_ID" = "com.artistrayan.steriorayan"
+          test "$VERSION_CODE" = "$APP_VERSION_CODE"
+          PERMISSIONS="$("$APKANALYZER" manifest permissions "$APK_PATH")"
+          printf '%s\\n' "$PERMISSIONS" | grep -Fxq 'android.permission.RECORD_AUDIO'
+          printf '%s\\n' "$PERMISSIONS" | grep -Fxq 'android.permission.INTERNET'
+          echo "APK package, versionCode, microphone/network permissions and Firebase-compatible signing identity verified."
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.android-config.outputs.artifact_name }}
+          path: ${{ steps.android-config.outputs.apk_path }}
+          if-no-files-found: error
+          retention-days: 30
+ || {
             echo "::error::APK signing certificate does not match the Firebase Android OAuth certificate."
             exit 1
           }
