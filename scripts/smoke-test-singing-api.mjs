@@ -42,14 +42,11 @@ assert.equal(preflight.status, 204, "Capacitor CORS preflight must return HTTP 2
 assert.equal(preflight.headers.get("access-control-allow-origin"), "capacitor://localhost", "Capacitor origin must be allowed");
 
 const spaceHealthResponse = await request(`${space}/health`, {}, 12);
-assert.equal(spaceHealthResponse.status, 200, "Private STS Space health endpoint must be reachable");
-const spaceHealth = await spaceHealthResponse.json();
-assert.equal(spaceHealth.service, "rayan-persian-sts");
-assert.equal(spaceHealth.status, "ok");
-assert.equal(spaceHealth.modelReady, false, "Diagnostic-only Space must not claim a deployed model");
+// Hugging Face intentionally masks private Spaces as 404 to unauthenticated callers.
+assert.equal(spaceHealthResponse.status, 404, "Private STS Space must not expose health details publicly");
 
 const privateProviderResponse = await request(`${space}/v1/speech-to-singing/capabilities`);
-assert.equal(privateProviderResponse.status, 401, "STS provider capabilities must reject requests without its service credential");
+assert.equal(privateProviderResponse.status, 404, "Private STS provider API must remain hidden from unauthenticated callers");
 
 if (personalToken) {
   const capabilityResponse = await request(`${worker}/api/v1/singing/capabilities`, {
@@ -64,5 +61,5 @@ if (personalToken) {
   console.log("Authenticated capability check: skipped (GitHub secret SINGING_PERSONAL_ACCESS_TOKEN is not configured).");
 }
 
-console.log("Worker health, private API denial, Capacitor CORS, STS Space health and provider authentication checks passed.");
+console.log("Worker health, private API denial, Capacitor CORS and private STS exposure checks passed.");
 console.log("No user audio was uploaded; this smoke test does not claim speech-to-singing inference readiness.");
