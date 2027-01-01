@@ -2,7 +2,7 @@
 title: Rayan Persian Speech-to-Singing
 emoji: 🎙️
 colorFrom: yellow
-colorTo: orange
+colorTo: gray
 sdk: gradio
 sdk_version: 5.50.0
 python_version: 3.10
