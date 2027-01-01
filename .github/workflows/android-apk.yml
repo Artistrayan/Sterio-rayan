@@ -89,6 +89,59 @@ jobs:
       - name: Sync web assets into Android
         run: npx cap sync android
 
+      - name: Configure native Firebase Google Sign-In
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s native/google-services.json
+          install -D -m 0644 native/google-services.json android/app/google-services.json
+          python3 - <<'PY'
+          from pathlib import Path
+
+          root = Path("android/build.gradle")
+          app = Path("android/app/build.gradle")
+          variables = Path("android/variables.gradle")
+          for path in (root, app, variables):
+              if not path.is_file():
+                  raise SystemExit(f"Required generated Gradle file is missing: {path}")
+
+          root_text = root.read_text()
+          if "com.google.gms:google-services" not in root_text:
+              marker = "dependencies {"
+              if marker not in root_text:
+                  raise SystemExit("Could not find root Gradle buildscript dependencies")
+              root_text = root_text.replace(
+                  marker,
+                  marker + "\\n        classpath 'com.google.gms:google-services:4.4.2'",
+                  1,
+              )
+              root.write_text(root_text)
+
+          app_text = app.read_text()
+          if "com.google.gms.google-services" not in app_text:
+              marker = "apply plugin: 'com.android.application'"
+              if marker not in app_text:
+                  raise SystemExit("Could not find Android application plugin declaration")
+              app_text = app_text.replace(
+                  marker,
+                  marker + "\\napply plugin: 'com.google.gms.google-services'",
+                  1,
+              )
+              app.write_text(app_text)
+
+          variables_text = variables.read_text()
+          if "rgcfaIncludeGoogle" not in variables_text:
+              marker = "ext {"
+              if marker not in variables_text:
+                  raise SystemExit("Could not find ext block in variables.gradle")
+              variables_text = variables_text.replace(
+                  marker,
+                  marker + "\\n    rgcfaIncludeGoogle = true",
+                  1,
+              )
+              variables.write_text(variables_text)
+          PY
+
       - name: Install native Android Downloads bridge
         shell: bash
         run: |
